@@ -246,9 +246,9 @@ e2e-desktop:
 [script]
 stop dev="":
     if {{ is_macos }}; then
-        launchctl bootout gui/"$(id -u)" "{{ macos_unit_path }}/{{ name(dev) }}.plist" || true
+        launchctl bootout gui/"$(id -u)" "{{ macos_unit_path }}/{{ name(dev) }}.plist" || echo "not running"
     elif systemctl --user is-active "{{ name(dev) }}"; then
-        systemctl --user stop "{{ name(dev) }}"
+        systemctl --user stop "{{ name(dev) }}" || echo "not running"
     fi
 
 [script]
@@ -275,15 +275,20 @@ status dev="":
     fi
 
 # Build and run Rambla Debug desktop
+[script]
 dev-desktop ci="":
-    if [ "{{ ci }}" == "ci" ]; then npm ci; fi
-    npm run dev:desktop
+    mise install
+    eval "$(mise env -C "{{ justfile_dir() }}" -s bash)"
+    if [ "{{ ci }}" = "ci" ] || ! npm install --dry-run --ignore-scripts 2>&1 | grep '^up to date' >/dev/null; then npm ci; fi
+    npm run dev:desktop || { find . -name '*.tsbuildinfo' -not -path '*/node_modules/*' -delete && npm ci && npm run dev:desktop; }
 
 # Build this checkout's server, then stop the installed daemon and run this one detached
 [script]
 dev-server log_level="debug":
+    mise install
     eval "$(mise env -C "{{ justfile_dir() }}" -s bash)"
-    npm run build:server
+    npm install --dry-run --ignore-scripts 2>&1 | grep '^up to date' >/dev/null || npm ci
+    npm run build:server || { find . -name '*.tsbuildinfo' -not -path '*/node_modules/*' -delete && npm ci && npm run build:server; }
     if {{ is_macos }}; then
         just stop dev
         just install-plist info dev
@@ -302,6 +307,7 @@ install: install-server install-app
 [script]
 install-server ref="":
     command -v mise >/dev/null 2>&1 || { echo "missing mise" >&2; exit 1; }
+    mise install -C "{{ justfile_dir() }}"
     eval "$(mise env -C "{{ justfile_dir() }}" -s bash)"
 
     repo="{{ justfile_dir() }}"
@@ -456,6 +462,7 @@ install-app ref="": && install-desktop
         mv "{{ stable_repo }}.incoming" "{{ stable_repo }}"
     fi
 
+    mise install -C "{{ justfile_dir() }}"
     eval "$(mise env -C "{{ justfile_dir() }}" -s bash)"
 
     ref='{{ ref }}'
@@ -465,13 +472,14 @@ install-app ref="": && install-desktop
     cd "{{ stable_repo }}"
     git fetch origin "$ref"
     git checkout --quiet --force FETCH_HEAD
+    npm install --dry-run --ignore-scripts 2>&1 | grep '^up to date' >/dev/null || npm ci
 
     # desktop's own build script compiles its workspace deps first, then electron-builder packs; --dir skips installers.
     if {{ is_macos }}; then
         # No signing identity in CI-less local installs; ad-hoc enough to launch locally.
-        npm run build:desktop -- --dir -c.directories.output="{{ stable_dir }}/app-build" -c.mac.notarize=false
+        npm run build:desktop -- --dir -c.directories.output="{{ stable_dir }}/app-build" -c.mac.notarize=false || { find . -name '*.tsbuildinfo' -not -path '*/node_modules/*' -delete && npm ci && npm run build:desktop -- --dir -c.directories.output="{{ stable_dir }}/app-build" -c.mac.notarize=false; }
     else
-        npm run build:desktop -- --dir -c.directories.output="{{ stable_dir }}/app-build"
+        npm run build:desktop -- --dir -c.directories.output="{{ stable_dir }}/app-build" || { find . -name '*.tsbuildinfo' -not -path '*/node_modules/*' -delete && npm ci && npm run build:desktop -- --dir -c.directories.output="{{ stable_dir }}/app-build"; }
     fi
 
     # --dir output lands in <output>/<platform>-unpacked; flatten to stable_dir/app with a swap so the target is never half-replaced.
