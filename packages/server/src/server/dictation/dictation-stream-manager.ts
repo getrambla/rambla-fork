@@ -21,6 +21,9 @@ import {
   type TranscriptEvent,
 } from "./dictation-segment-partial.rambla.js";
 
+// RAMBLA-FORK: fix: 2026-10-01-fix-dictation-tail-hallucination.md: imports the submit tail speech check.
+import { canDetectSpeech, tailAudio } from "./dictation-tail-vad.rambla.js";
+
 const PCM_CHANNELS = 1;
 const PCM_BITS_PER_SAMPLE = 16;
 const DEFAULT_DICTATION_FINAL_TIMEOUT_MS = 10000;
@@ -126,6 +129,8 @@ interface DictationStreamState {
   finishSealed: boolean;
   finalSeq: number | null;
   finalTimeout: ReturnType<typeof setTimeout> | null;
+  // RAMBLA-FORK: fix: 2026-10-01-fix-dictation-tail-hallucination.md: the last transcript event, to blank a dropped tail's preview.
+  lastTranscriptEvent?: TranscriptEvent;
 }
 
 // RAMBLA-FORK: fix: 2026-09-16-fix-dictation-loss.md: byte-to-seconds helper for discard logs.
@@ -438,6 +443,8 @@ export class DictationStreamManager {
         .trim();
       // RAMBLA-FORK: feature: 2026-09-20-feat-live-dictation-text-in-field.md: passes the transcript event to the partial.
       const event = { segmentId, transcript, isFinal, index };
+      // RAMBLA-FORK: fix: 2026-10-01-fix-dictation-tail-hallucination.md: remembers the event for a tail drop.
+      state.lastTranscriptEvent = event;
       this.emitDictationPartial(dictationId, partialText, event);
 
       this.maybeSealDictationStreamFinish(dictationId);
@@ -860,6 +867,14 @@ export class DictationStreamManager {
       return;
     }
 
+    // RAMBLA-FORK: fix: 2026-10-01-fix-dictation-tail-hallucination.md: Silero checks the tail before it is committed.
+    if (state.bytesSinceCommit > 0 && canDetectSpeech(state.stt)) {
+      state.awaitingFinalCommit = true;
+      state.finishSealed = true;
+      void this.commitOrDropDictationTail(dictationId, state);
+      return;
+    }
+
     if (state.bytesSinceCommit > 0) {
       // RAMBLA-FORK: fix: (no plan): never clears a quiet tail at finish; always commits it.
       state.awaitingFinalCommit = true;
@@ -875,6 +890,64 @@ export class DictationStreamManager {
     }
 
     state.finishSealed = true;
+  }
+
+  // RAMBLA-FORK: fix: 2026-10-01-fix-dictation-tail-hallucination.md: commits a tail with speech, drops one without.
+  private async commitOrDropDictationTail(
+    dictationId: string,
+    state: DictationStreamState,
+  ): Promise<void> {
+    let speech = true;
+    try {
+      if (canDetectSpeech(state.stt)) {
+        speech = await state.stt.detectSpeech(
+          tailAudio(state.debugAudioChunks, state.bytesSinceCommit),
+        );
+      }
+    } catch (error) {
+      this.logger.warn(
+        { err: error, dictationId },
+        "Dictation tail speech check failed; keeping it",
+      );
+    }
+    if (this.streams.get(dictationId) !== state) {
+      return;
+    }
+    if (speech) {
+      try {
+        this.requestDictationCommit(state);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        void this.failAndCleanupDictationStream(dictationId, message, true);
+      }
+      return;
+    }
+    this.logger.info(
+      { dictationId, tailBytes: state.bytesSinceCommit },
+      "Dropped a dictation tail with no speech",
+    );
+    state.stt.clear();
+    state.bytesSinceCommit = 0;
+    const committed = new Set(state.committedSegmentIds);
+    for (const segmentId of state.transcriptsBySegmentId.keys()) {
+      if (!committed.has(segmentId) && !state.finalTranscriptSegmentIds.has(segmentId)) {
+        state.transcriptsBySegmentId.delete(segmentId);
+      }
+    }
+    const last = state.lastTranscriptEvent;
+    if (last && !last.isFinal && !committed.has(last.segmentId)) {
+      const text = state.committedSegmentIds
+        .map((id) => state.transcriptsBySegmentId.get(id) ?? "")
+        .filter((part) => part.length > 0)
+        .join(" ")
+        .trim();
+      this.emitDictationPartial(dictationId, text, { ...last, transcript: "", isFinal: true });
+    }
+    if (state.committedSegmentIds.length === 0) {
+      state.peakOverall = 0;
+    }
+    state.awaitingFinalCommit = false;
+    this.maybeFinalizeDictationStream(dictationId);
   }
 
   // RAMBLA-FORK: fix: 2026-09-16-fix-dictation-loss.md: returns the dropped texts instead of a count.

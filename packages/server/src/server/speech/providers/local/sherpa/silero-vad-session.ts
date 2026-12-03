@@ -53,6 +53,8 @@ export interface SherpaSileroVadSessionConfig {
   bufferSizeInSeconds?: number;
   confirmMs?: number;
   silenceMs?: number;
+  // RAMBLA-FORK: fix: 2026-10-01-fix-dictation-tail-hallucination.md: reports speech still confirming on flush.
+  speechOnFlush?: boolean;
 }
 
 type VadPhase =
@@ -70,6 +72,8 @@ export class SherpaSileroVadSession extends EventEmitter implements TurnDetectio
   private readonly msPerWindow: number;
   private readonly confirmMs: number;
   private readonly silenceMs: number;
+  // RAMBLA-FORK: fix: 2026-10-01-fix-dictation-tail-hallucination.md: see speechOnFlush in the config.
+  private readonly speechOnFlush: boolean;
   private connected = false;
   private phase: VadPhase = { state: "idle" };
   private windowTimestamp = 0;
@@ -87,6 +91,8 @@ export class SherpaSileroVadSession extends EventEmitter implements TurnDetectio
     this.msPerWindow = (this.windowSize / this.requiredSampleRate) * 1000;
     this.confirmMs = config.confirmMs ?? DEFAULT_CONFIRM_MS;
     this.silenceMs = config.silenceMs ?? DEFAULT_SILENCE_MS;
+    // RAMBLA-FORK: fix: 2026-10-01-fix-dictation-tail-hallucination.md: off unless asked.
+    this.speechOnFlush = config.speechOnFlush ?? false;
 
     const threshold = config.threshold ?? DEFAULT_SILERO_THRESHOLD;
 
@@ -172,6 +178,11 @@ export class SherpaSileroVadSession extends EventEmitter implements TurnDetectio
       } else if (this.phase.state === "confirming") {
         this.logger.debug("[VAD] Discarding unconfirmed speech on flush");
         this.phase = { state: "idle" };
+        // RAMBLA-FORK: fix: 2026-10-01-fix-dictation-tail-hallucination.md: counts unconfirmed speech when asked.
+        if (this.speechOnFlush) {
+          this.emit("speech_started");
+          this.emit("speech_stopped");
+        }
       }
     } catch (error) {
       this.emit("error", error instanceof Error ? error : new Error(String(error)));

@@ -121,6 +121,16 @@ Repo dev commands use checkout-local state by default. In this checkout, `RAMBLA
 
 See [docs/development.md](docs/development.md) for full setup, build sync requirements, and debugging.
 
+## Installing the daemon
+
+One command installs or updates the daemon, from `rambla/`:
+
+```bash
+just install-server
+```
+
+It builds this checkout, uncommitted changes included, into `~/.local/rambla/server`, then restarts the daemon on it (`install-server` in `justfile`). A failed build leaves the running daemon alone. The restart stops every agent on the daemon. `just install` does the same and also reinstalls the desktop app. There is no other install step: never tell the user to run anything else to install.
+
 ## Release branches
 
 When the user says "this goes to next", create or

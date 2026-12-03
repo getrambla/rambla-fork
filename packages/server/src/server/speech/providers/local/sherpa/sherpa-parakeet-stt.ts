@@ -138,16 +138,10 @@ export class SherpaOnnxParakeetSTT implements SpeechToTextProvider {
       inputRate = this.engine.sampleRate;
     }
 
-    const peakForModel = pcm16lePeakAbs(pcmForModel);
-    const peakFloat = peakForModel / 32768.0;
-    const targetPeak = 0.6;
-    const maxGain = 50;
-    const gain =
-      peakFloat > 0 && peakFloat < targetPeak ? Math.min(maxGain, targetPeak / peakFloat) : 1;
-
     const stream = this.engine.createStream();
     try {
-      const floatSamples = pcm16leToFloat32(pcmForModel, gain);
+      // RAMBLA-FORK: fix: 2026-10-01-fix-dictation-tail-hallucination.md: decodes at gain 1; the 50x boost turned room noise into words.
+      const floatSamples = pcm16leToFloat32(pcmForModel, 1);
       this.engine.acceptWaveform(stream, inputRate, floatSamples);
       this.engine.recognizer.decode(stream);
       const result = this.engine.recognizer.getResult(stream);

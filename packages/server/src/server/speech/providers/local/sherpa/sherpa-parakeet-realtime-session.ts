@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { v4 as uuidv4 } from "uuid";
 
 import type { StreamingTranscriptionSession } from "../../../speech-provider.js";
-import { pcm16lePeakAbs, pcm16leToFloat32 } from "../../../audio.js";
+import { pcm16leToFloat32 } from "../../../audio.js";
 import { SherpaOfflineRecognizerEngine } from "./sherpa-offline-recognizer.js";
 
 export class SherpaParakeetRealtimeTranscriptionSession
@@ -165,18 +165,10 @@ export class SherpaParakeetRealtimeTranscriptionSession
       return "";
     }
 
-    // RAMBLA-FORK: fix: 2026-09-16-fix-dictation-loss.md: reads the given buffer.
-    const peak = pcm16lePeakAbs(pcm16);
-    const peakFloat = peak / 32768.0;
-    const targetPeak = 0.6;
-    const maxGain = 50;
-    const gain =
-      peakFloat > 0 && peakFloat < targetPeak ? Math.min(maxGain, targetPeak / peakFloat) : 1;
-
     const stream = this.engine.createStream();
     try {
-      // RAMBLA-FORK: fix: 2026-09-16-fix-dictation-loss.md: reads the given buffer.
-      const floatSamples = pcm16leToFloat32(pcm16, gain);
+      // RAMBLA-FORK: fix: 2026-10-01-fix-dictation-tail-hallucination.md: decodes at gain 1; the 50x boost turned room noise into words.
+      const floatSamples = pcm16leToFloat32(pcm16, 1);
       this.engine.acceptWaveform(stream, this.engine.sampleRate, floatSamples);
       this.engine.recognizer.decode(stream);
       const result = this.engine.recognizer.getResult(stream);

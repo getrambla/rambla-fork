@@ -272,6 +272,11 @@ export class LocalSpeechWorkerClient {
     });
   }
 
+  // RAMBLA-FORK: fix: 2026-10-01-fix-dictation-tail-hallucination.md: a flush the caller can await.
+  async flushSessionAndWait(sessionId: string): Promise<void> {
+    await this.sendRequest({ type: "session.flush", sessionId });
+  }
+
   resetSession(sessionId: string): void {
     void this.sendRequest({ type: "session.reset", sessionId }).catch((err) => {
       this.emitSessionError(sessionId, err);
@@ -688,6 +693,30 @@ class WorkerBackedTranscriptionSession
     if (sessionId) {
       this.client.clearSession(sessionId);
     }
+  }
+
+  // RAMBLA-FORK: fix: 2026-10-01-fix-dictation-tail-hallucination.md: asks Silero whether a clip holds speech.
+  async detectSpeech(pcm16le: Buffer): Promise<boolean> {
+    const detector = new EventEmitter();
+    let speech = false;
+    let failure: unknown = null;
+    detector.on("speech_started", () => {
+      speech = true;
+    });
+    detector.on("error", (error) => {
+      failure = error;
+    });
+    const { sessionId } = await this.client.createSession("dictationTailVad", detector);
+    try {
+      this.client.appendSessionAudio(sessionId, pcm16le);
+      await this.client.flushSessionAndWait(sessionId);
+    } finally {
+      this.client.closeSession(sessionId);
+    }
+    if (failure) {
+      throw failure;
+    }
+    return speech;
   }
 
   close(): void {

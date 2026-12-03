@@ -198,14 +198,20 @@ async function createSession(
   message: Extract<LocalSpeechWorkerRequest, { type: "session.create" }>,
 ) {
   cleanupSession(message.sessionId);
-  if (message.kind === "vad") {
+  // RAMBLA-FORK: fix: 2026-10-01-fix-dictation-tail-hallucination.md: the tail check is a vad session with a 100 ms window that counts speech on flush.
+  if (message.kind === "vad" || message.kind === "dictationTailVad") {
     let vadModelPath: string | undefined;
     try {
       vadModelPath = await ensureSileroVadModel(message.config.modelsDir, logger);
     } catch (err) {
       logger.warn({ err }, "Failed to provision Silero VAD model, falling back to bundled");
     }
-    const provider = new SherpaSileroTurnDetectionProvider({ modelPath: vadModelPath }, logger);
+    const tailCheck =
+      message.kind === "dictationTailVad" ? { confirmMs: 100, speechOnFlush: true } : {};
+    const provider = new SherpaSileroTurnDetectionProvider(
+      { modelPath: vadModelPath, ...tailCheck },
+      logger,
+    );
     const session = provider.createSession({ logger });
     trackTurnDetectionSession(message.sessionId, session);
     await session.connect();

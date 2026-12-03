@@ -8,7 +8,7 @@ desktop := home_dir() / ".local/share/applications/rambla.desktop"
 is_macos := if os() == "macos" { "true" } else { "false" }
 stable_dir := home_dir() / ".local" / "rambla"
 stable_repo := stable_dir / "repo"
-server_current := stable_dir / "server-current"
+server_current := stable_dir / "server"
 macos_unit_path := home_dir() / "Library/LaunchAgents"
 
 # Functions
@@ -303,7 +303,7 @@ dev-server log_level="debug":
 # Reinstall the stable daemon and desktop app under stable_dir.
 install: install-server install-app
 
-# Build the daemon at a local commit into stable_dir/server-<hash> without touching the running daemon; keeps the 3 newest. ref: "" = HEAD, or any local SHA/branch/tag.
+# Build the daemon from this checkout (uncommitted changes included) into stable_dir/server and restart the daemon on it. ref: "" = working tree, or any local SHA/branch/tag.
 [script]
 install-server ref="":
     command -v mise >/dev/null 2>&1 || { echo "missing mise" >&2; exit 1; }
@@ -322,12 +322,11 @@ install-server ref="":
         if [ "$tree" != "$(git -C "$repo" rev-parse "$sha^{tree}")" ]; then
             date="$(git -C "$repo" log -1 --format=%cI "$sha")"
             sha="$(GIT_AUTHOR_DATE="$date" GIT_COMMITTER_DATE="$date" git -C "$repo" commit-tree "$tree" -p "$sha" -m "install-server snapshot")"
-            prefix="uncommitted-"
         fi
     fi
-    dir="{{ stable_dir }}/server-${prefix:-}$(git -C "$repo" rev-parse --short "$sha")"
+    dir="{{ server_current }}"
 
-    # Build in a sibling and move into place only on success, so a failed build never leaves a server-<hash> behind.
+    # Build beside the live install and swap it in only on success, so a failed build leaves the running daemon alone.
     mkdir -p "{{ stable_dir }}"
     git -C "$repo" worktree remove --force "$dir.incoming" || rm -rf "$dir.incoming"
     git -C "$repo" worktree prune
@@ -345,31 +344,19 @@ install-server ref="":
         fi
         exit "$rc"
     fi
+    just stop
+    rm -f "{{ stable_dir }}/server-current"
+    git -C "$repo" worktree remove --force "$dir" || rm -rf "$dir"
     git -C "$repo" worktree move "$dir.incoming" "$dir"
 
     # launchd runs outside any shell; mise must trust the install's .tool-versions itself.
     mise trust "$dir/" || true
     mise trust "$dir/.tool-versions" || true
-    echo "installed daemon to $dir; run 'just switch-server $(basename "$dir")' to use it"
-
-    # Keep the 3 newest installs, never the one server-current points to.
-    current="$(readlink "{{ server_current }}" || true)"
-    ls -1dt "{{ stable_dir }}"/server-* | grep -Ev '/server-current$|\.incoming$' | tail -n +4 | while read -r old; do
-        [ "$old" = "$current" ] && continue
-        git -C "$repo" worktree remove --force "$old"
-        echo "removed $old"
-    done
-
-# Point server-current at an installed server-<hash> (default: the newest) and restart the daemon on it.
-[script]
-switch-server name="": && install-unit
-    dir="{{ if name == "" { "$(ls -1dt " + stable_dir + "/server-* | grep -v '/server-current$' | head -n 1)" } else { stable_dir / name } }}"
-    [ -d "$dir" ] || { echo "not installed: $dir" >&2; exit 1; }
-    ln -sfn "$dir" "{{ server_current }}"
-    echo "server-current -> $dir"
+    echo "installed daemon to $dir"
+    just install-unit
 
 [script]
-install-unit: && restart
+install-unit: && start
     if {{ is_macos }}; then
         just install-plist info
     else
