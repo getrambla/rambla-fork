@@ -141,9 +141,21 @@ Keys and base URLs follow the fallback rule above.
 - `RAMBLA_DICTATION_LOCAL_STT_MODEL`, local dictation STT model ID
 - `RAMBLA_VOICE_LOCAL_STT_MODEL`, `RAMBLA_VOICE_LOCAL_TTS_MODEL`, local voice STT/TTS model IDs
 - `RAMBLA_DICTATION_LANGUAGE`, dictation STT language
-- `RAMBLA_DICTATION_TRANSCRIPTION_PROMPT`, dictation prompt. Set it to an empty string to omit `prompt` for OpenAI-compatible endpoints that do not accept it.
 - `RAMBLA_VOICE_LANGUAGE`, voice mode STT language; falls back to `RAMBLA_DICTATION_LANGUAGE` when unset
+- `RAMBLA_DICTATION_TRANSCRIPTION_PROMPT`, optional OpenAI dictation transcription prompt (including compatible servers). Unset by default; empty or whitespace-only is treated as unset
 - `RAMBLA_VOICE_LOCAL_TTS_SPEAKER_ID`, `RAMBLA_VOICE_LOCAL_TTS_SPEED`, optional local voice TTS tuning
+
+## Transcription Prompt
+
+With the OpenAI provider, including compatible servers, Rambla sends no transcription prompt by default. Whisper-family models use `prompt` as transcript context, so instruction text can distort the transcript or bias its language. Omitting it does not prevent every hallucination on silence or noise.
+
+For OpenAI dictation, set `RAMBLA_DICTATION_TRANSCRIPTION_PROMPT` to send a prompt explicitly, for example to bias toward project vocabulary. An empty or whitespace-only value means no prompt. Local providers ignore this setting, and voice mode never sends a prompt.
+
+Export the hint, then start the Rambla daemon from the same shell.
+
+```bash
+export RAMBLA_DICTATION_TRANSCRIPTION_PROMPT="Vocabulary: Rambla, TypeScript."
+```
 
 ## Operational Notes
 

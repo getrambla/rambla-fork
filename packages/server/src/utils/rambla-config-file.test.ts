@@ -7,6 +7,7 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { execFile } from "node:child_process";
@@ -384,30 +385,27 @@ describe("rambla config file substrate", () => {
     );
   });
 
-  // POSIX-only: Windows mtime granularity can collapse the two revisions in this fixture.
-  it.skipIf(isPlatform("win32"))(
-    "rejects stale writes when the current revision changed before rename",
-    async () => {
-      writeFileSync(join(tempDir, "rambla.json"), JSON.stringify({ worktree: { setup: "old" } }));
-      const expectedRevision = await statRamblaConfigPath(tempDir);
-      writeFileSync(join(tempDir, "rambla.json"), JSON.stringify({ worktree: { setup: "new" } }));
-      const currentRevision = await statRamblaConfigPath(tempDir);
+  it("rejects stale writes when the current revision changed before rename", async () => {
+    const path = join(tempDir, "rambla.json");
+    writeFileSync(path, JSON.stringify({ worktree: { setup: "old" } }));
+    // Same-size writes can share a timestamp, so backdate the first revision.
+    utimesSync(path, 0, 0);
+    const expectedRevision = await statRamblaConfigPath(tempDir);
+    writeFileSync(path, JSON.stringify({ worktree: { setup: "new" } }));
+    const currentRevision = await statRamblaConfigPath(tempDir);
 
-      const result = await store.write({
-        repoRoot: tempDir,
-        config: { worktree: { setup: "from editor" } },
-        expectedRevision,
-      });
+    const result = await store.write({
+      repoRoot: tempDir,
+      config: { worktree: { setup: "from editor" } },
+      expectedRevision,
+    });
 
-      expect(result).toEqual({
-        ok: false,
-        error: { code: "stale_project_config", currentRevision },
-      });
-      expect(readFileSync(join(tempDir, "rambla.json"), "utf8")).toBe(
-        JSON.stringify({ worktree: { setup: "new" } }),
-      );
-    },
-  );
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "stale_project_config", currentRevision },
+    });
+    expect(readFileSync(path, "utf8")).toBe(JSON.stringify({ worktree: { setup: "new" } }));
+  });
 
   it("round-trips unknown top-level, worktree, and script-entry fields", async () => {
     const config = {
