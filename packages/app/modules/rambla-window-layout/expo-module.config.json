@@ -1,0 +1,5 @@
+{
+  "platforms": ["android", "ios"],
+  "android": { "modules": ["sh.rambla.windowlayout.RamblaWindowLayoutModule"] },
+  "ios": { "modules": ["RamblaWindowLayoutModule"] }
+}

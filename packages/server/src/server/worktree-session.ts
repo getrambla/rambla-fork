@@ -1,3 +1,6 @@
+import { commandRunHook } from "./command-run-hook.js";
+import type { ProjectConfigStore } from "../utils/rambla-config-file.js";
+import type { PluginLifecycle } from "./plugins/lifecycle/index.js";
 import type { Logger } from "pino";
 import { basename } from "node:path";
 import {
@@ -17,7 +20,6 @@ import {
   getWorktreeSetupProgressResults,
 } from "./worktree-bootstrap.js";
 import type { TerminalManager } from "../terminal/terminal-manager.js";
-import type { ServiceProxySubsystem } from "./service-proxy.js";
 import type { WorkspaceScriptRuntimeStore } from "./workspace-script-runtime-store.js";
 import {
   getWorktreeSetupCommands,
@@ -31,9 +33,11 @@ import { toCheckoutError } from "./checkout-git-utils.js";
 import type {
   CreateRamblaWorktreeInput,
   CreateRamblaWorktreeResult,
+  FirstAgentSelection,
 } from "./rambla-worktree-service.js";
+import type { WorkspaceArchive } from "./workspace-archive/index.js";
 import type { ArchiveDependencies } from "./workspace-archive-service.js";
-import { toWorktreeWireError } from "./worktree-errors.js";
+import { toWireError } from "./wire-error.js";
 import {
   archiveCommand,
   createRamblaWorktreeCommand,
@@ -57,25 +61,22 @@ interface CreateRamblaWorktreeInBackgroundDependencies {
   emit: EmitSessionMessage;
   sessionLogger: Logger;
   terminalManager: TerminalManager | null;
-  serviceProxy: ServiceProxySubsystem | null;
   scriptRuntimeStore: WorkspaceScriptRuntimeStore | null;
+  projectConfigStore: Pick<ProjectConfigStore, "read">;
   getDaemonTcpPort: (() => number | null) | null;
   getDaemonTcpHost: (() => string | null) | null;
-  serviceProxyPublicBaseUrl?: string | null;
   onScriptsChanged: ((workspaceId: string, workspaceDirectory: string) => void) | null;
+  /** Plugins' lifecycle, for `command.run.before` on setup commands. */
+  lifecycle: Pick<PluginLifecycle, "before"> | null;
 }
 
 interface CreateRamblaWorktreeWorkflowDependencies extends CreateRamblaWorktreeInBackgroundDependencies {
-  createRamblaWorktree: (
-    input: CreateRamblaWorktreeInput,
-    options?: {
-      resolveDefaultBranch?: (repoRoot: string) => Promise<string>;
-    },
-  ) => Promise<CreateRamblaWorktreeResult>;
+  createRamblaWorktree: (input: CreateRamblaWorktreeInput) => Promise<CreateRamblaWorktreeResult>;
   warmWorkspaceGitData: (workspace: PersistedWorkspaceRecord) => Promise<void>;
   autoNameWorkspaceBranchForFirstAgent: (input: {
     workspace: PersistedWorkspaceRecord;
     firstAgentContext: FirstAgentContext;
+    firstAgentSelection?: FirstAgentSelection;
   }) => void;
   startWorkspaceSetup?: (workspaceId: string, operation: WorkspaceSetupOperation) => void;
   assertWorkspaceAutomationAllowed?: (workspaceId: string) => Promise<void>;
@@ -85,9 +86,6 @@ export type CreateRamblaWorktreeWorkflowResult = CreateRamblaWorktreeResult;
 
 export type CreateRamblaWorktreeWorkflowFn = (
   input: CreateRamblaWorktreeInput,
-  options?: {
-    resolveDefaultBranch?: (repoRoot: string) => Promise<string>;
-  },
 ) => Promise<CreateRamblaWorktreeWorkflowResult>;
 
 interface HandleWorkspaceSetupStatusRequestDependencies {
@@ -198,9 +196,12 @@ export async function handleRamblaWorktreeArchiveRequest(
     emit: EmitSessionMessage;
     workspaceGitService: Pick<
       WorkspaceGitService,
-      "getSnapshot" | "listWorktrees" | "invalidateWorktrees"
+      "listWorktrees" | "invalidateWorktrees" | "scheduleRefreshForCwd"
     >;
     emitWorkspaceUpdatesForWorkspaceIds: (workspaceIds: Iterable<string>) => Promise<void>;
+    workspaceArchive?: WorkspaceArchive;
+    // COMPAT(workspaceArchiveWarnings): added in v0.22.0, remove after 2027-06-15 once client floor >= v0.22.0.
+    skipBuiltInChecks?: boolean;
   },
   msg: Extract<SessionInboundMessage, { type: "rambla_worktree_archive_request" }>,
 ): Promise<void> {
@@ -214,6 +215,8 @@ export async function handleRamblaWorktreeArchiveRequest(
       branchName: msg.branchName,
       workspaceId: msg.workspaceId,
       scope: msg.scope,
+      force: msg.force,
+      skipBuiltInChecks: dependencies.skipBuiltInChecks,
     });
     if (!result.ok) {
       dependencies.emit({
@@ -221,6 +224,7 @@ export async function handleRamblaWorktreeArchiveRequest(
         payload: {
           success: false,
           removedAgents: result.removedAgents,
+          ...(result.warnings ? { warnings: result.warnings } : {}),
           error: {
             code: result.code,
             message: result.message,
@@ -236,6 +240,8 @@ export async function handleRamblaWorktreeArchiveRequest(
       payload: {
         success: true,
         removedAgents: result.removedAgents,
+        removedDirectory: result.removedDirectory,
+        directoryLeftBehind: result.directoryLeftBehind,
         error: null,
         requestId,
       },
@@ -320,7 +326,7 @@ export async function handleCreateRamblaWorktreeRequest(
       },
     });
   } catch (error) {
-    const wireError = toWorktreeWireError(error);
+    const wireError = toWireError(error);
     dependencies.sessionLogger.error(
       { err: error, cwd: request.cwd, worktreeSlug: request.worktreeSlug },
       "Failed to create worktree",
@@ -341,21 +347,13 @@ export async function handleCreateRamblaWorktreeRequest(
 export async function createRamblaWorktreeWorkflow(
   dependencies: CreateRamblaWorktreeWorkflowDependencies,
   input: CreateRamblaWorktreeInput,
-  options?: {
-    resolveDefaultBranch?: (repoRoot: string) => Promise<string>;
-  },
 ): Promise<CreateRamblaWorktreeWorkflowResult> {
-  const createdWorktree = await dependencies.createRamblaWorktree(
-    {
-      ...input,
+  const createdWorktree = await dependencies.createRamblaWorktree({
+    ...input,
 
-      ramblaHome: input.ramblaHome ?? dependencies.ramblaHome,
-      worktreesRoot: input.worktreesRoot ?? dependencies.worktreesRoot,
-    },
-    options?.resolveDefaultBranch
-      ? { resolveDefaultBranch: options.resolveDefaultBranch }
-      : undefined,
-  );
+    ramblaHome: input.ramblaHome ?? dependencies.ramblaHome,
+    worktreesRoot: input.worktreesRoot ?? dependencies.worktreesRoot,
+  });
   const slug = basename(createdWorktree.worktree.worktreePath);
   const workspace = createdWorktree.workspace;
 
@@ -382,6 +380,7 @@ export async function createRamblaWorktreeWorkflow(
       dependencies.autoNameWorkspaceBranchForFirstAgent({
         workspace,
         firstAgentContext: input.firstAgentContext,
+        firstAgentSelection: input.firstAgentSelection,
       });
     }
     void dependencies.warmWorkspaceGitData(workspace).catch((error) => {
@@ -554,7 +553,10 @@ export async function runWorktreeSetupInBackground(
         emitSetupProgress("completed", null);
       } else {
         const workspaceCwd = options.workspaceCwd ?? worktree.worktreePath;
-        const setupCommands = getWorktreeSetupCommands(workspaceCwd);
+        const setupCommands = await getWorktreeSetupCommands({
+          repoRoot: workspaceCwd,
+          projectConfigStore: dependencies.projectConfigStore,
+        });
         const runtimeEnv = await resolveWorktreeRuntimeEnv({
           worktreePath: worktree.worktreePath,
           branchName: worktree.branchName,
@@ -570,6 +572,7 @@ export async function runWorktreeSetupInBackground(
           setupResults = await runWorktreeSetupCommands({
             worktreePath: workspaceCwd,
             branchName: worktree.branchName,
+            projectConfigStore: dependencies.projectConfigStore,
             repoRootPath: options.repoRoot,
             runtimeEnv,
             signal,
@@ -577,6 +580,11 @@ export async function runWorktreeSetupInBackground(
               applyWorktreeSetupProgressEvent(progressAccumulator, event);
               emitSetupProgress("running", null);
             },
+            prepareCommand: commandRunHook(dependencies.lifecycle, {
+              workspaceId,
+              cwd: workspaceCwd,
+              purpose: "setup",
+            }),
           });
           emitSetupProgress("completed", null);
         }
@@ -586,6 +594,7 @@ export async function runWorktreeSetupInBackground(
           workspaceCwd,
           runtimeEnv,
           terminalManager: dependencies.terminalManager,
+          projectConfigStore: dependencies.projectConfigStore,
           logger: dependencies.sessionLogger,
         });
       }

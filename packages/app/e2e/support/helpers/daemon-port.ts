@@ -1,3 +1,7 @@
+import {
+  ownerRequest,
+  readOwnerEndpointFromHome,
+} from "../../../../server/src/server/test-utils/owner-request";
 import { escapeRegex } from "./regex";
 
 /**
@@ -19,6 +23,20 @@ export function getE2EDaemonPort(): string {
     throw new Error("E2E_DAEMON_PORT must not point at the developer daemon (6767).");
   }
   return port;
+}
+
+export function getE2EMcpRequestInit(): RequestInit {
+  const ramblaHome = process.env.E2E_RAMBLA_HOME;
+  if (!ramblaHome) {
+    throw new Error("E2E_RAMBLA_HOME is not set (expected from the Playwright worker fixture).");
+  }
+  const endpoint = readOwnerEndpointFromHome(ramblaHome);
+  if (!endpoint) {
+    throw new Error(
+      `E2E daemon in ${ramblaHome} has not published an ownerEndpoint in rambla.pid.`,
+    );
+  }
+  return ownerRequest(endpoint);
 }
 
 /**

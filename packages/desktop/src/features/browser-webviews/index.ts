@@ -1,18 +1,21 @@
 import { webContents as allWebContents, type WebContents } from "electron";
-import { RAMBLA_BROWSER_PROFILE_PARTITION } from "../browser-profile.js";
+import { getBrowserPartition, parseBrowserPartition } from "../browser-partition.js";
 import {
   BROWSER_NEW_TAB_REQUEST_EVENT,
+  buildBrowserPopupWebPreferences,
   decideBrowserWindowOpenRequest,
   isAllowedBrowserWebviewUrl,
   PendingBrowserWindowOpenRequests,
 } from "./window-open.js";
-import { RamblaBrowserWebviewRegistry } from "./registry.js";
+import { RamblaBrowserWebviewRegistry, type BrowserWorkspaceScope } from "./registry.js";
 
 export {
   BROWSER_NEW_TAB_REQUEST_EVENT,
+  buildBrowserPopupWebPreferences,
   decideBrowserWindowOpenRequest,
   PendingBrowserWindowOpenRequests,
 };
+export type { BrowserWorkspaceScope };
 
 const browserRegistry = new RamblaBrowserWebviewRegistry();
 
@@ -27,22 +30,33 @@ interface RegisteredBrowserWebContents extends BrowserWebContentsIdentity {
   once(event: "destroyed", listener: () => void): void;
 }
 
-interface AttachedBrowserRegistration {
+interface AttachedBrowserRegistration extends BrowserWorkspaceScope {
   browserId: string;
-  workspaceId: string;
   webContentsId: number;
 }
 
 interface RegisterAttachedBrowserInput extends AttachedBrowserRegistration {
   sender: BrowserWebContentsIdentity;
-  profileSession: object;
+  partition: string;
+  sessionFromPartition(partition: string): object;
+  isAllowedHostSession?: (session: object) => boolean;
   findWebContents(webContentsId: number): RegisteredBrowserWebContents | null;
 }
 
-export function isRamblaBrowserWebviewAttach(input: { src?: string; partition?: string }): boolean {
-  return (
-    isAllowedBrowserWebviewUrl(input.src) && input.partition === RAMBLA_BROWSER_PROFILE_PARTITION
-  );
+export function isRamblaBrowserWebviewAttach(input: {
+  src?: string;
+  partition?: string;
+  isAllowedHostPartition?: (partition: string) => boolean;
+}): boolean {
+  if (!isAllowedBrowserWebviewUrl(input.src)) {
+    return false;
+  }
+  const parsed = parseBrowserPartition(input.partition);
+  if (!parsed || !input.partition) {
+    return false;
+  }
+  // A host-routed partition attaches only once main bound its session to the host proxy.
+  return parsed.route === "local" || (input.isAllowedHostPartition?.(input.partition) ?? false);
 }
 
 export function listRegisteredRamblaBrowserIds(): string[] {
@@ -63,24 +77,39 @@ export function prepareRamblaBrowserWebContents(contents: RegisteredBrowserWebCo
 }
 
 export function registerAttachedRamblaBrowser(input: RegisterAttachedBrowserInput): boolean {
-  const guest = input.findWebContents(input.webContentsId);
-  if (
-    !guest ||
-    guest.isDestroyed() ||
-    guest.hostWebContents !== input.sender ||
-    guest.session !== input.profileSession
-  ) {
+  const serverId = input.serverId.trim();
+  const workspaceId = input.workspaceId.trim();
+  const browserId = input.browserId.trim();
+  if (!serverId || !workspaceId || !browserId) {
     return false;
+  }
+  const guest = input.findWebContents(input.webContentsId);
+  if (!guest || guest.isDestroyed() || guest.hostWebContents !== input.sender) {
+    return false;
+  }
+  const parsed = parseBrowserPartition(input.partition);
+  if (!parsed || guest.session !== input.sessionFromPartition(input.partition)) {
+    return false;
+  }
+  if (parsed.route === "host") {
+    const expectedPartition = getBrowserPartition({ kind: "host", serverId }, parsed.profileSlug);
+    if (
+      input.partition !== expectedPartition ||
+      !(input.isAllowedHostSession?.(guest.session) ?? false)
+    ) {
+      return false;
+    }
   }
 
   browserRegistry.registerWebContents({
     webContentsId: input.webContentsId,
-    browserId: input.browserId,
+    browserId,
     hostWebContentsId: input.sender.id,
   });
   browserRegistry.registerWorkspace({
-    browserId: input.browserId,
-    workspaceId: input.workspaceId,
+    browserId,
+    serverId,
+    workspaceId,
   });
   return true;
 }
@@ -109,31 +138,32 @@ export function unregisterRamblaBrowserHost(hostWebContentsId: number): void {
   browserRegistry.unregisterHostWebContents(hostWebContentsId);
 }
 
-export function getRamblaBrowserWorkspaceId(browserId: string): string | null {
-  return browserRegistry.getWorkspaceId(browserId);
+export function getRamblaBrowserScope(browserId: string): BrowserWorkspaceScope | null {
+  return browserRegistry.getScope(browserId);
 }
 
-export function listRegisteredRamblaBrowserIdsForWorkspace(workspaceId: string): string[] {
-  return browserRegistry.listBrowserIdsForWorkspace(workspaceId);
+export function listRegisteredRamblaBrowserIdsForWorkspace(scope: BrowserWorkspaceScope): string[] {
+  return browserRegistry.listBrowserIdsForWorkspace(scope);
 }
 
 export function setWorkspaceActiveRamblaBrowserId(input: {
   hostWebContentsId: number;
+  serverId: string;
   workspaceId: string;
   browserId: string | null;
 }): void {
   browserRegistry.setWorkspaceActiveBrowser(input);
 }
 
-export function getWorkspaceActiveRamblaBrowserId(workspaceId: string): string | null {
-  return browserRegistry.getMostRecentActiveBrowserIdForWorkspace(workspaceId);
+export function getWorkspaceActiveRamblaBrowserId(scope: BrowserWorkspaceScope): string | null {
+  return browserRegistry.getMostRecentActiveBrowserIdForWorkspace(scope);
 }
 
 export function getWorkspaceActiveRamblaBrowserIdForHostWindow(
-  workspaceId: string,
+  scope: BrowserWorkspaceScope,
   hostWebContentsId: number,
 ): string | null {
-  return browserRegistry.getActiveBrowserIdForWorkspaceInHostWindow(hostWebContentsId, workspaceId);
+  return browserRegistry.getActiveBrowserIdForWorkspaceInHostWindow(hostWebContentsId, scope);
 }
 
 export function getRamblaBrowserWebContentsForHostWindow(

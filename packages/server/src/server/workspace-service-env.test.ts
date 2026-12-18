@@ -19,9 +19,6 @@ describe("buildWorkspaceServiceEnv", () => {
     expect(
       buildWorkspaceServiceEnv({
         scriptName: "daemon",
-        projectSlug: "rambla",
-        branchName: "main",
-        daemonPort: 6767,
         daemonListenHost: null,
         peers: [{ scriptName: "daemon", port: 5173 }],
       }).HOST,
@@ -30,9 +27,6 @@ describe("buildWorkspaceServiceEnv", () => {
     expect(
       buildWorkspaceServiceEnv({
         scriptName: "daemon",
-        projectSlug: "rambla",
-        branchName: "main",
-        daemonPort: 6767,
         daemonListenHost: "localhost",
         peers: [{ scriptName: "daemon", port: 5173 }],
       }).HOST,
@@ -43,59 +37,36 @@ describe("buildWorkspaceServiceEnv", () => {
     expect(
       buildWorkspaceServiceEnv({
         scriptName: "daemon",
-        projectSlug: "rambla",
-        branchName: "main",
-        daemonPort: 6767,
         daemonListenHost: "100.64.0.20",
         peers: [{ scriptName: "daemon", port: 5173 }],
       }).HOST,
     ).toBe("0.0.0.0");
   });
 
-  it("builds default branch self and service URLs", () => {
+  it("builds local self and peer service URLs using localhost ports", () => {
     expect(
       buildWorkspaceServiceEnv({
-        scriptName: "daemon",
-        projectSlug: "rambla",
-        branchName: "main",
-        daemonPort: 6767,
+        scriptName: "web",
         daemonListenHost: null,
-        peers: [{ scriptName: "daemon", port: 5173 }],
+        peers: [
+          { scriptName: "api", port: 4000 },
+          { scriptName: "web", port: 5173 },
+        ],
       }),
     ).toEqual({
       HOST: "127.0.0.1",
       RAMBLA_PORT: "5173",
-      RAMBLA_URL: "http://daemon--rambla.localhost:6767",
-      RAMBLA_SERVICE_DAEMON_PORT: "5173",
-      RAMBLA_SERVICE_DAEMON_URL: "http://daemon--rambla.localhost:6767",
-    });
-  });
-
-  it("builds feature branch self and service URLs", () => {
-    expect(
-      buildWorkspaceServiceEnv({
-        scriptName: "daemon",
-        projectSlug: "rambla",
-        branchName: "feature-x",
-        daemonPort: 6767,
-        daemonListenHost: null,
-        peers: [{ scriptName: "daemon", port: 5173 }],
-      }),
-    ).toEqual({
-      HOST: "127.0.0.1",
-      RAMBLA_PORT: "5173",
-      RAMBLA_URL: "http://daemon--feature-x--rambla.localhost:6767",
-      RAMBLA_SERVICE_DAEMON_PORT: "5173",
-      RAMBLA_SERVICE_DAEMON_URL: "http://daemon--feature-x--rambla.localhost:6767",
+      RAMBLA_URL: "http://localhost:5173",
+      RAMBLA_SERVICE_API_PORT: "4000",
+      RAMBLA_SERVICE_API_URL: "http://localhost:4000",
+      RAMBLA_SERVICE_WEB_PORT: "5173",
+      RAMBLA_SERVICE_WEB_URL: "http://localhost:5173",
     });
   });
 
   it("omits PORT while keeping RAMBLA_PORT", () => {
     const env = buildWorkspaceServiceEnv({
       scriptName: "daemon",
-      projectSlug: "rambla",
-      branchName: "main",
-      daemonPort: 6767,
       daemonListenHost: null,
       peers: [{ scriptName: "daemon", port: 5173 }],
     });
@@ -104,75 +75,10 @@ describe("buildWorkspaceServiceEnv", () => {
     expect(env).not.toHaveProperty("PORT");
   });
 
-  it("omits URL variables when daemon port is absent while keeping port aliases", () => {
-    expect(
-      buildWorkspaceServiceEnv({
-        scriptName: "daemon",
-        projectSlug: "rambla",
-        branchName: "main",
-        daemonPort: null,
-        daemonListenHost: null,
-        peers: [{ scriptName: "daemon", port: 5173 }],
-      }),
-    ).toEqual({
-      HOST: "127.0.0.1",
-      RAMBLA_PORT: "5173",
-      RAMBLA_SERVICE_DAEMON_PORT: "5173",
-    });
-  });
-
-  it("adds peer service ports and URLs", () => {
-    expect(
-      buildWorkspaceServiceEnv({
-        scriptName: "web",
-        projectSlug: "rambla",
-        branchName: "feature-x",
-        daemonPort: 6767,
-        daemonListenHost: null,
-        peers: [
-          { scriptName: "api", port: 4000 },
-          { scriptName: "web", port: 5173 },
-        ],
-      }),
-    ).toEqual({
-      HOST: "127.0.0.1",
-      RAMBLA_PORT: "5173",
-      RAMBLA_URL: "http://web--feature-x--rambla.localhost:6767",
-      RAMBLA_SERVICE_API_PORT: "4000",
-      RAMBLA_SERVICE_API_URL: "http://api--feature-x--rambla.localhost:6767",
-      RAMBLA_SERVICE_WEB_PORT: "5173",
-      RAMBLA_SERVICE_WEB_URL: "http://web--feature-x--rambla.localhost:6767",
-    });
-  });
-
-  it("uses public service URLs when a public base URL is configured", () => {
-    expect(
-      buildWorkspaceServiceEnv({
-        scriptName: "web",
-        projectSlug: "rambla",
-        branchName: "feature-x",
-        daemonPort: 6767,
-        daemonListenHost: null,
-        serviceProxyPublicBaseUrl: "https://services.example.com",
-        peers: [
-          { scriptName: "api", port: 4000 },
-          { scriptName: "web", port: 5173 },
-        ],
-      }),
-    ).toMatchObject({
-      RAMBLA_URL: "https://web--feature-x--rambla.services.example.com",
-      RAMBLA_SERVICE_API_URL: "https://api--feature-x--rambla.services.example.com",
-      RAMBLA_SERVICE_WEB_URL: "https://web--feature-x--rambla.services.example.com",
-    });
-  });
-
   it("throws when normalized peer env names collide", () => {
     expect(() =>
       buildWorkspaceServiceEnv({
         scriptName: "app-server",
-        projectSlug: "rambla",
-        branchName: "main",
-        daemonPort: 6767,
         daemonListenHost: null,
         peers: [
           { scriptName: "app-server", port: 5173 },

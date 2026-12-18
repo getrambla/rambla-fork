@@ -1,9 +1,9 @@
-import type { RamblaApi } from "@getrambla/client";
+import type { PluginRamblaApi } from "./reference-api.js";
 import { createContext, useContext, type ReactNode } from "react";
 
-const RamblaApiContext = createContext<RamblaApi | null>(null);
+const RamblaApiContext = createContext<PluginRamblaApi | null>(null);
 
-export function useRamblaContextValue(): RamblaApi | null {
+export function useRamblaContextValue(): PluginRamblaApi | null {
   return useContext(RamblaApiContext);
 }
 
@@ -12,12 +12,12 @@ export function RamblaApiProvider({
   rambla,
 }: {
   children: ReactNode;
-  rambla: RamblaApi;
+  rambla: PluginRamblaApi;
 }) {
   return <RamblaApiContext.Provider value={rambla}>{children}</RamblaApiContext.Provider>;
 }
 
-export function useRambla(): RamblaApi {
+export function useRambla(): PluginRamblaApi {
   const rambla = useRamblaContextValue();
   if (!rambla) throw new Error("useRambla must run inside a contributed plugin surface");
   return rambla;

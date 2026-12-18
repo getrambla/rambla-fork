@@ -26,7 +26,7 @@ describe("createTestRamblaDaemon", () => {
       createTestRamblaDaemon({
         listenPort: takenPort,
         ramblaHomeRoot,
-        staticDir: path.join(ramblaHomeRoot, "static"),
+        workDir: path.join(ramblaHomeRoot, "static"),
         cleanup: false,
         mcpEnabled: false,
       }),
@@ -45,7 +45,15 @@ describe("createTestRamblaDaemon", () => {
       createTestRamblaDaemon({ listenPort: takenPort, cleanup: false, mcpEnabled: false }),
     ).rejects.toMatchObject({ code: "EADDRINUSE" });
 
-    expect(await readdir(scratchTmp)).toEqual([]);
+    // A home under this scratch dir is too long for a unix socket path, so the terminal worker
+    // listens in the per-user `rambla-<uid>` directory of the temp root. Like tmux's, that
+    // owner-only directory is shared by every worker and outlives them; it must be empty.
+    const sharedSocketDir = `rambla-${process.getuid?.() ?? 0}`;
+    const leftovers = await readdir(scratchTmp);
+    expect(leftovers.filter((name) => name !== sharedSocketDir)).toEqual([]);
+    if (leftovers.includes(sharedSocketDir)) {
+      expect(await readdir(path.join(scratchTmp, sharedSocketDir))).toEqual([]);
+    }
   }, 60_000);
 });
 

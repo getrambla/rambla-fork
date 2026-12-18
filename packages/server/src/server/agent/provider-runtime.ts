@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import type { Logger } from "pino";
 
 import {
@@ -9,7 +10,7 @@ import type { RamblaToolCatalog } from "./tools/types.js";
 
 export interface AgentProviderRuntime {
   snapshotManager: ProviderSnapshotManager;
-  setRamblaToolCatalog(catalog: Pick<RamblaToolCatalog, "tools"> | null): void;
+  setRamblaToolCatalogFactory(factory: (() => Pick<RamblaToolCatalog, "tools">) | null): void;
   shutdown(): Promise<void>;
 }
 
@@ -22,10 +23,20 @@ interface CreateAgentProviderRuntimeOptions {
 export async function createAgentProviderRuntime(
   options: CreateAgentProviderRuntimeOptions,
 ): Promise<AgentProviderRuntime> {
-  const bridge = new OpenCodeBridge({ ramblaHome: options.ramblaHome, logger: options.logger });
+  const configuredPort =
+    options.snapshotManager.runtimeSettings?.opencode?.env?.RAMBLA_OPENCODE_BRIDGE_PORT;
+  const port = configuredPort === undefined ? undefined : Number(configuredPort);
+  if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535))
+    throw new Error("RAMBLA_OPENCODE_BRIDGE_PORT must be an integer between 1 and 65535");
+  const bridge = new OpenCodeBridge({
+    ramblaHome: options.ramblaHome,
+    logger: options.logger,
+    port,
+  });
   try {
     await bridge.start();
     const snapshotManager = new ProviderSnapshotManager({
+      catalogCachePath: join(options.ramblaHome, "cache", "provider-catalogs.json"),
       ...options.snapshotManager,
       logger: options.logger.child({ module: "provider-snapshot-manager" }),
       openCodeBridge: bridge,
@@ -33,7 +44,7 @@ export async function createAgentProviderRuntime(
     let shutdownPromise: Promise<void> | null = null;
     return {
       snapshotManager,
-      setRamblaToolCatalog: (catalog) => bridge.setManifestCatalog(catalog),
+      setRamblaToolCatalogFactory: (factory) => bridge.setManifestCatalogFactory(factory),
       shutdown: () => {
         shutdownPromise ??= shutdownProviderRuntime(snapshotManager, bridge);
         return shutdownPromise;

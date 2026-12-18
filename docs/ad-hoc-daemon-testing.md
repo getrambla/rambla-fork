@@ -20,7 +20,7 @@ const logger = pino({ level: "warn" });
 const ramblaHomeRoot = await mkdtemp(path.join(os.tmpdir(), "rambla-test-"));
 const ramblaHome = path.join(ramblaHomeRoot, ".rambla");
 await mkdir(ramblaHome, { recursive: true });
-const staticDir = await mkdtemp(path.join(os.tmpdir(), "rambla-static-"));
+const workDir = await mkdtemp(path.join(os.tmpdir(), "rambla-work-"));
 
 const daemon = await createRamblaDaemon(
   {
@@ -29,7 +29,7 @@ const daemon = await createRamblaDaemon(
     corsAllowedOrigins: [],
     hostnames: true,
     mcpEnabled: false,
-    staticDir,
+    workDir,
     mcpDebug: false,
     agentClients: {},
     agentStoragePath: path.join(ramblaHome, "agents"),
@@ -58,7 +58,7 @@ await client.fetchAgents({ subscribe: {} });
 await client.close();
 await daemon.stop();
 await rm(ramblaHomeRoot, { recursive: true, force: true });
-await rm(staticDir, { recursive: true, force: true });
+await rm(workDir, { recursive: true, force: true });
 ```
 
 Run with:

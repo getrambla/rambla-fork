@@ -1,6 +1,13 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
-import { isAbsolute, join, resolve } from "path";
+import { mkdir, open, realpath, rename, stat, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { constants } from "node:fs";
+import pLimit from "p-limit";
+import { dirname, join, resolve } from "path";
 import { z } from "zod";
+import { resolveGitDirsFromWorktreeRoot } from "../git-metadata/index.js";
+import { areEquivalentPaths } from "./path.js";
+
+const MAX_WORKTREE_METADATA_BYTES = 64 * 1024;
 
 const ChangeRequestLookupTargetSchema = z.object({
   headRef: z.string().min(1),
@@ -9,7 +16,14 @@ const ChangeRequestLookupTargetSchema = z.object({
   localBranchName: z.string().min(1).optional(),
 });
 
-// baseRefName is the display name; baseRef is the exact ref the worktree was cut from
+export const UntrustedWorktreeSourceSchema = z.object({
+  kind: z.literal("change_request"),
+  forge: z.string().min(1),
+  number: z.number().int().positive(),
+  headRepository: z.string().min(1),
+});
+
+// baseRefName is the display name; baseRef is the checkout's current exact base
 // ("refs/remotes/upstream/main"). baseRef is optional because worktrees written before it
 // existed only have the name — there are no migrations, so readers fall back.
 const RamblaWorktreeMetadataV1Schema = z.object({
@@ -17,6 +31,8 @@ const RamblaWorktreeMetadataV1Schema = z.object({
   baseRefName: z.string().min(1),
   baseRef: z.string().min(1).optional(),
   changeRequestLookupTarget: ChangeRequestLookupTargetSchema.optional(),
+  worktreeManagerPluginId: z.string().min(1).optional(),
+  untrustedSource: UntrustedWorktreeSourceSchema.optional(),
 });
 
 const RamblaWorktreeMetadataV2Schema = z.object({
@@ -24,6 +40,8 @@ const RamblaWorktreeMetadataV2Schema = z.object({
   baseRefName: z.string().min(1),
   baseRef: z.string().min(1).optional(),
   changeRequestLookupTarget: ChangeRequestLookupTargetSchema.optional(),
+  worktreeManagerPluginId: z.string().min(1).optional(),
+  untrustedSource: UntrustedWorktreeSourceSchema.optional(),
   firstAgentBranchAutoName: z
     .discriminatedUnion("status", [
       z.object({
@@ -51,6 +69,7 @@ const RamblaWorktreeMetadataSchema = z.union([
 
 export type RamblaWorktreeMetadata = z.infer<typeof RamblaWorktreeMetadataSchema>;
 export type RamblaWorktreeChangeRequestHint = z.infer<typeof ChangeRequestLookupTargetSchema>;
+export type RamblaWorktreeUntrustedSource = z.infer<typeof UntrustedWorktreeSourceSchema>;
 
 export function createRamblaWorktreeChangeRequestHint(
   input: RamblaWorktreeChangeRequestHint,
@@ -90,75 +109,93 @@ function normalizeLegacyGitHubOwnerForBranch(owner: string): string | null {
   return /^[a-z0-9-]+$/.test(normalized) ? normalized : null;
 }
 
-export function rebindRamblaWorktreeChangeRequestHint(
+export async function rebindRamblaWorktreeChangeRequestHint(
   worktreeRoot: string,
   previousBranch: string,
   currentBranch: string,
-): boolean {
-  const metadata = readRamblaWorktreeMetadata(worktreeRoot);
-  const target = getRamblaWorktreeChangeRequestHintForBranch(metadata, previousBranch);
-  if (!metadata || !target) {
-    return false;
-  }
+): Promise<boolean> {
+  return mutateMetadata(worktreeRoot, async (root) => {
+    const metadata = await readMetadataFile(root);
+    const target = getRamblaWorktreeChangeRequestHintForBranch(metadata, previousBranch);
+    if (!metadata || !target) {
+      return false;
+    }
 
-  writeRamblaWorktreeMetadataFile(worktreeRoot, {
-    ...metadata,
-    changeRequestLookupTarget: {
-      ...target,
-      ...(target.headRef === previousBranch &&
-      !target.headRepositoryOwner &&
-      target.changeRequestNumber === undefined
-        ? { headRef: currentBranch }
-        : {}),
-      localBranchName: currentBranch,
-    },
+    await writeRamblaWorktreeMetadataFile(root, {
+      ...metadata,
+      changeRequestLookupTarget: {
+        ...target,
+        ...(target.headRef === previousBranch &&
+        !target.headRepositoryOwner &&
+        target.changeRequestNumber === undefined
+          ? { headRef: currentBranch }
+          : {}),
+        localBranchName: currentBranch,
+      },
+    });
+    return true;
   });
-  return true;
 }
 
-export function pinRamblaWorktreeBranchIdentityIfMissing(
+export async function pinRamblaWorktreeBranchIdentityIfMissing(
   worktreeRoot: string,
   branch: string,
-): boolean {
-  const metadata = readRamblaWorktreeMetadata(worktreeRoot);
-  if (!metadata || metadata.changeRequestLookupTarget) {
-    return false;
-  }
-  const target = createRamblaWorktreeChangeRequestHint({
-    headRef: branch,
-    localBranchName: branch,
-  });
-  writeRamblaWorktreeMetadataFile(worktreeRoot, {
-    ...metadata,
-    changeRequestLookupTarget: target,
-  });
-  return true;
-}
-
-function getGitDirForWorktreeRoot(worktreeRoot: string): string {
-  const gitPath = join(worktreeRoot, ".git");
-  if (!existsSync(gitPath)) {
-    throw new Error(`Not a git repository: ${worktreeRoot}`);
-  }
-
-  // In a worktree checkout, `.git` is a file containing `gitdir: <path>`.
-  // In a normal checkout, `.git` is a directory.
-  try {
-    const gitFileContent = readFileSync(gitPath, "utf8");
-    const match = gitFileContent.match(/gitdir:\s*(.+)/);
-    if (match?.[1]) {
-      const raw = match[1].trim();
-      return isAbsolute(raw) ? raw : resolve(worktreeRoot, raw);
+): Promise<boolean> {
+  return mutateMetadata(worktreeRoot, async (root) => {
+    const metadata = await readMetadataFile(root);
+    if (!metadata || metadata.changeRequestLookupTarget) {
+      return false;
     }
-  } catch {
-    // If `.git` is a directory, readFileSync will throw; fall through.
-  }
-
-  return gitPath;
+    const target = createRamblaWorktreeChangeRequestHint({
+      headRef: branch,
+      localBranchName: branch,
+    });
+    await writeRamblaWorktreeMetadataFile(root, {
+      ...metadata,
+      changeRequestLookupTarget: target,
+    });
+    return true;
+  });
 }
 
-export function getRamblaWorktreeMetadataPath(worktreeRoot: string): string {
-  const gitDir = getGitDirForWorktreeRoot(worktreeRoot);
+async function getGitDirForWorktreeRoot(worktreeRoot: string): Promise<string> {
+  const dirs = await resolveGitDirsFromWorktreeRoot(worktreeRoot);
+  if (dirs) {
+    return dirs.gitDir;
+  }
+  const gitPath = join(worktreeRoot, ".git");
+  try {
+    await stat(gitPath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error(`Not a git repository: ${worktreeRoot}`, { cause: error });
+    }
+    throw error;
+  }
+  throw new Error(`Not a git repository: ${worktreeRoot}`);
+}
+
+/** Locate the admin directory used for shared refs and configuration. */
+export async function getGitCommonDirForWorktreeRoot(worktreeRoot: string): Promise<string | null> {
+  const dirs = await resolveGitDirsFromWorktreeRoot(worktreeRoot);
+  return dirs ? dirs.commonDir : null;
+}
+
+/**
+ * A main checkout's `.git` (a directory, or a file for a separate Git directory) leads straight to
+ * the common directory. A linked worktree's leads to `<common dir>/worktrees/<name>`.
+ */
+export async function isMainCheckoutRoot(worktreeRoot: string): Promise<boolean> {
+  const dirs = await resolveGitDirsFromWorktreeRoot(worktreeRoot);
+  return dirs !== null && areEquivalentPaths(dirs.gitDir, dirs.commonDir);
+}
+
+export async function getRamblaWorktreeMetadataPath(worktreeRoot: string): Promise<string> {
+  const gitDir = await getGitDirForWorktreeRoot(worktreeRoot);
+  return worktreeMetadataPathForGitDir(gitDir);
+}
+
+export function worktreeMetadataPathForGitDir(gitDir: string): string {
   return join(gitDir, "rambla", "worktree.json");
 }
 
@@ -213,120 +250,249 @@ function assertValidBaseRef(value: string): void {
   }
 }
 
-export function writeRamblaWorktreeMetadata(
+export async function writeRamblaWorktreeMetadata(
   worktreeRoot: string,
   options: {
     baseRefName: string;
     baseRef?: string;
     changeRequestLookupTarget?: RamblaWorktreeChangeRequestHint;
+    worktreeManagerPluginId?: string;
+    untrustedSource?: RamblaWorktreeUntrustedSource;
   },
-): void {
-  const baseRefName = normalizeBaseRefName(options.baseRefName);
-  assertValidBaseRef(baseRefName);
-  const baseRef = options.baseRef?.trim();
-  if (baseRef) {
-    assertValidBaseRef(baseRef);
-  }
+): Promise<void> {
+  return mutateMetadata(worktreeRoot, async (root) => {
+    const baseRefName = normalizeBaseRefName(options.baseRefName);
+    assertValidBaseRef(baseRefName);
+    const baseRef = options.baseRef?.trim();
+    if (baseRef) {
+      assertValidBaseRef(baseRef);
+    }
 
-  const metadata: RamblaWorktreeMetadata = {
-    version: 1,
-    baseRefName,
-    ...(baseRef ? { baseRef } : {}),
-    ...(options.changeRequestLookupTarget
-      ? { changeRequestLookupTarget: options.changeRequestLookupTarget }
-      : {}),
-  };
-  writeRamblaWorktreeMetadataFile(worktreeRoot, metadata);
-}
-
-export function writeRamblaWorktreeRuntimeMetadata(
-  worktreeRoot: string,
-  options: { worktreePort: number },
-): void {
-  if (!Number.isInteger(options.worktreePort) || options.worktreePort <= 0) {
-    throw new Error(`Invalid worktree runtime port: ${options.worktreePort}`);
-  }
-
-  const current = readRamblaWorktreeMetadata(worktreeRoot);
-  if (!current) {
-    throw new Error("Cannot persist worktree runtime metadata: missing base metadata");
-  }
-
-  const next: RamblaWorktreeMetadata = {
-    ...current,
-    version: 2,
-    runtime: {
-      worktreePort: options.worktreePort,
-    },
-  };
-  writeRamblaWorktreeMetadataFile(worktreeRoot, next);
-}
-
-export function writeRamblaWorktreeFirstAgentBranchAutoNameMetadata(
-  worktreeRoot: string,
-  options: { placeholderBranchName: string },
-): void {
-  const placeholderBranchName = options.placeholderBranchName.trim();
-  if (!placeholderBranchName) {
-    throw new Error("Placeholder branch name is required");
-  }
-
-  const current = readRamblaWorktreeMetadata(worktreeRoot);
-  if (!current) {
-    throw new Error("Cannot persist first-agent branch auto-name metadata: missing base metadata");
-  }
-
-  writeRamblaWorktreeMetadataFile(worktreeRoot, {
-    ...current,
-    version: 2,
-    firstAgentBranchAutoName: {
-      status: "pending",
-      placeholderBranchName,
-    },
+    const metadata: RamblaWorktreeMetadata = {
+      version: 1,
+      baseRefName,
+      ...(baseRef ? { baseRef } : {}),
+      ...(options.changeRequestLookupTarget
+        ? { changeRequestLookupTarget: options.changeRequestLookupTarget }
+        : {}),
+      ...(options.worktreeManagerPluginId
+        ? { worktreeManagerPluginId: options.worktreeManagerPluginId }
+        : {}),
+      ...(options.untrustedSource ? { untrustedSource: options.untrustedSource } : {}),
+    };
+    await writeRamblaWorktreeMetadataFile(root, metadata);
   });
 }
 
-export function markRamblaWorktreeFirstAgentBranchAutoNameAttempted(
+export async function setRamblaWorktreeUntrustedSource(
+  worktreeRoot: string,
+  untrustedSource: RamblaWorktreeUntrustedSource | null,
+): Promise<boolean> {
+  return mutateMetadata(worktreeRoot, async (root) => {
+    let current: RamblaWorktreeMetadata | null;
+    try {
+      current = await readMetadataFile(root);
+    } catch (error) {
+      const cause = (error as { cause?: NodeJS.ErrnoException }).cause;
+      if ((error as NodeJS.ErrnoException).code === "ENOENT" || cause?.code === "ENOENT") {
+        return false;
+      }
+      throw error;
+    }
+    if (!current) {
+      return false;
+    }
+    const hadUntrustedSource = Boolean(current.untrustedSource);
+    if (!untrustedSource && !hadUntrustedSource) {
+      return false;
+    }
+    const { untrustedSource: _previous, ...rest } = current;
+    const next: RamblaWorktreeMetadata = untrustedSource ? { ...rest, untrustedSource } : rest;
+    await writeRamblaWorktreeMetadataFile(root, next);
+    return untrustedSource ? true : hadUntrustedSource;
+  });
+}
+
+export async function setRamblaWorktreeBaseRef(input: {
+  worktreeRoot: string;
+  baseRef: string;
+}): Promise<void> {
+  return mutateMetadata(input.worktreeRoot, async (root) => {
+    const current = await readMetadataFile(root);
+    if (!current) throw new Error("Cannot change base: missing worktree metadata");
+    await writeRamblaWorktreeMetadataFile(root, {
+      ...current,
+      baseRefName: branchNameFromRef(input.baseRef),
+      baseRef: input.baseRef,
+    });
+  });
+}
+
+export async function writeRamblaWorktreeRuntimeMetadata(
+  worktreeRoot: string,
+  options: { worktreePort: number },
+): Promise<void> {
+  return mutateMetadata(worktreeRoot, async (root) => {
+    if (!Number.isInteger(options.worktreePort) || options.worktreePort <= 0) {
+      throw new Error(`Invalid worktree runtime port: ${options.worktreePort}`);
+    }
+
+    const current = await readMetadataFile(root);
+    if (!current) {
+      throw new Error("Cannot persist worktree runtime metadata: missing base metadata");
+    }
+
+    const next: RamblaWorktreeMetadata = {
+      ...current,
+      version: 2,
+      runtime: {
+        worktreePort: options.worktreePort,
+      },
+    };
+    await writeRamblaWorktreeMetadataFile(root, next);
+  });
+}
+
+export async function writeRamblaWorktreeFirstAgentBranchAutoNameMetadata(
+  worktreeRoot: string,
+  options: { placeholderBranchName: string },
+): Promise<void> {
+  return mutateMetadata(worktreeRoot, async (root) => {
+    const placeholderBranchName = options.placeholderBranchName.trim();
+    if (!placeholderBranchName) {
+      throw new Error("Placeholder branch name is required");
+    }
+
+    const current = await readMetadataFile(root);
+    if (!current) {
+      throw new Error(
+        "Cannot persist first-agent branch auto-name metadata: missing base metadata",
+      );
+    }
+
+    await writeRamblaWorktreeMetadataFile(root, {
+      ...current,
+      version: 2,
+      firstAgentBranchAutoName: {
+        status: "pending",
+        placeholderBranchName,
+      },
+    });
+  });
+}
+
+export async function markRamblaWorktreeFirstAgentBranchAutoNameAttempted(
   worktreeRoot: string,
   options: { attemptedAt?: string } = {},
-): RamblaWorktreeMetadata | null {
-  const current = readRamblaWorktreeMetadata(worktreeRoot);
-  if (!current || current.version !== 2 || current.firstAgentBranchAutoName?.status !== "pending") {
-    return current;
-  }
+): Promise<RamblaWorktreeMetadata | null> {
+  return mutateMetadata(worktreeRoot, async (root) => {
+    const current = await readMetadataFile(root);
+    if (
+      !current ||
+      current.version !== 2 ||
+      current.firstAgentBranchAutoName?.status !== "pending"
+    ) {
+      return current;
+    }
 
-  const next: RamblaWorktreeMetadata = {
-    ...current,
-    firstAgentBranchAutoName: {
-      status: "attempted",
-      placeholderBranchName: current.firstAgentBranchAutoName.placeholderBranchName,
-      attemptedAt: options.attemptedAt ?? new Date().toISOString(),
-    },
-  };
-  writeRamblaWorktreeMetadataFile(worktreeRoot, next);
-  return next;
+    const next: RamblaWorktreeMetadata = {
+      ...current,
+      firstAgentBranchAutoName: {
+        status: "attempted",
+        placeholderBranchName: current.firstAgentBranchAutoName.placeholderBranchName,
+        attemptedAt: options.attemptedAt ?? new Date().toISOString(),
+      },
+    };
+    await writeRamblaWorktreeMetadataFile(root, next);
+    return next;
+  });
 }
 
-export function readRamblaWorktreeMetadata(worktreeRoot: string): RamblaWorktreeMetadata | null {
-  const metadataPath = getRamblaWorktreeMetadataPath(worktreeRoot);
-  if (!existsSync(metadataPath)) {
-    return null;
+export async function hasRamblaWorktreeMetadata(worktreeRoot: string): Promise<boolean> {
+  try {
+    return (await readRamblaWorktreeMetadata(worktreeRoot)) !== null;
+  } catch {
+    return false;
   }
-  const parsed = JSON.parse(readFileSync(metadataPath, "utf8"));
-  return RamblaWorktreeMetadataSchema.parse(parsed);
 }
 
-export function requireRamblaWorktreeBaseRefName(worktreeRoot: string): string {
-  const metadataPath = getRamblaWorktreeMetadataPath(worktreeRoot);
-  const metadata = readRamblaWorktreeMetadata(worktreeRoot);
+/**
+ * Filesystem-only search for a Rambla worktree root at or above cwd: the
+ * first directory containing a .git entry wins, and it only counts when
+ * its git admin dir holds the rambla/worktree.json marker. Lets callers
+ * cheaply rule out plain directories before running git ownership checks.
+ */
+export async function findRamblaWorktreeRootForCwd(cwd: string): Promise<string | null> {
+  let current = resolve(cwd);
+  for (;;) {
+    if (
+      await stat(join(current, ".git")).then(
+        () => true,
+        () => false,
+      )
+    ) {
+      return (await hasRamblaWorktreeMetadata(current)) ? current : null;
+    }
+    const parent = dirname(current);
+    if (parent === current) {
+      return null;
+    }
+    current = parent;
+  }
+}
+
+export async function readRamblaWorktreeMetadata(
+  worktreeRoot: string,
+): Promise<RamblaWorktreeMetadata | null> {
+  const key = await resolveMetadataIdentity(worktreeRoot);
+  await metadataMutations.get(key)?.catch(() => {});
+  return metadataIo(() => readMetadataFile(key));
+}
+
+async function readMetadataFile(worktreeRoot: string): Promise<RamblaWorktreeMetadata | null> {
+  const metadataPath = await getRamblaWorktreeMetadataPath(worktreeRoot);
+  try {
+    return RamblaWorktreeMetadataSchema.parse(JSON.parse(await readBoundedFile(metadataPath)));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+// O_NONBLOCK lets us reject FIFOs by kind without hanging in open(). A fixed read also
+// caps a regular file that grows between stat and read; readFile's whole-file loop does not.
+async function readBoundedFile(path: string): Promise<string> {
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const info = await file.stat();
+    const limit = MAX_WORKTREE_METADATA_BYTES;
+    if (!info.isFile() || info.size > limit)
+      throw new Error(`Invalid Rambla worktree metadata file: ${path}`);
+    const buffer = Buffer.alloc(limit + 1);
+    let length = 0;
+    while (length < buffer.length) {
+      const { bytesRead } = await file.read(buffer, length, buffer.length - length);
+      if (bytesRead === 0) break;
+      length += bytesRead;
+    }
+    if (length > limit) throw new Error(`Invalid Rambla worktree metadata file: ${path}`);
+    return buffer.toString("utf8", 0, length);
+  } finally {
+    await file.close();
+  }
+}
+
+export async function requireRamblaWorktreeBaseRefName(worktreeRoot: string): Promise<string> {
+  const metadataPath = await getRamblaWorktreeMetadataPath(worktreeRoot);
+  const metadata = await readRamblaWorktreeMetadata(worktreeRoot);
   if (!metadata) {
     throw new Error(`Missing Rambla worktree base metadata: ${metadataPath}`);
   }
   return metadata.baseRefName;
 }
 
-export function readRamblaWorktreeRuntimePort(worktreeRoot: string): number | null {
-  const metadata = readRamblaWorktreeMetadata(worktreeRoot);
+export async function readRamblaWorktreeRuntimePort(worktreeRoot: string): Promise<number | null> {
+  const metadata = await readRamblaWorktreeMetadata(worktreeRoot);
   if (!metadata) {
     return null;
   }
@@ -336,13 +502,61 @@ export function readRamblaWorktreeRuntimePort(worktreeRoot: string): number | nu
   return null;
 }
 
-function writeRamblaWorktreeMetadataFile(
+async function writeRamblaWorktreeMetadataFile(
   worktreeRoot: string,
   metadata: RamblaWorktreeMetadata,
-): void {
-  const metadataPath = getRamblaWorktreeMetadataPath(worktreeRoot);
-  mkdirSync(join(getGitDirForWorktreeRoot(worktreeRoot), "rambla"), { recursive: true });
-  const tempPath = `${metadataPath}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(tempPath, `${JSON.stringify(metadata, null, 2)}\n`, "utf8");
-  renameSync(tempPath, metadataPath);
+): Promise<void> {
+  const metadataPath = await getRamblaWorktreeMetadataPath(worktreeRoot);
+  const contents = `${JSON.stringify(metadata, null, 2)}\n`;
+  if (Buffer.byteLength(contents) > MAX_WORKTREE_METADATA_BYTES) {
+    throw new Error(`Invalid Rambla worktree metadata file: ${metadataPath}`);
+  }
+  // Never recreate an archived Git directory while a queued mutation is pending.
+  try {
+    await mkdir(join(await getGitDirForWorktreeRoot(worktreeRoot), "rambla"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
+  const tempPath = `${metadataPath}.${randomUUID()}.tmp`;
+  await writeFile(tempPath, contents, "utf8");
+  await rename(tempPath, metadataPath);
+}
+
+const metadataIo = pLimit(2);
+const metadataMutations = new Map<string, Promise<unknown>>();
+
+// Only share in-flight identity resolution: a replaced symlink must not retain an old owner.
+const metadataIdentities = new Map<string, Promise<string>>();
+
+function resolveMetadataIdentity(worktreeRoot: string): Promise<string> {
+  const path = resolve(worktreeRoot);
+  const existing = metadataIdentities.get(path);
+  if (existing) return existing;
+  const identity = metadataIo(async () => {
+    try {
+      return await realpath(path);
+    } catch {
+      return path;
+    }
+  }).finally(() => {
+    if (metadataIdentities.get(path) === identity) metadataIdentities.delete(path);
+  });
+  metadataIdentities.set(path, identity);
+  return identity;
+}
+
+async function mutateMetadata<T>(
+  worktreeRoot: string,
+  mutation: (root: string) => Promise<T>,
+): Promise<T> {
+  const key = await resolveMetadataIdentity(worktreeRoot);
+  const previous = metadataMutations.get(key) ?? Promise.resolve();
+  const pending = previous.catch(() => {}).then(() => metadataIo(() => mutation(key)));
+  metadataMutations.set(key, pending);
+  void pending
+    .finally(() => {
+      if (metadataMutations.get(key) === pending) metadataMutations.delete(key);
+    })
+    .catch(() => {});
+  return pending;
 }

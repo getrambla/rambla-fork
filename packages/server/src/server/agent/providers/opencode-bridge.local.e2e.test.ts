@@ -17,6 +17,7 @@ import { AgentManager } from "../agent-manager.js";
 import { AgentStorage } from "../agent-storage.js";
 import { ProviderSnapshotManager } from "../provider-snapshot-manager.js";
 import { createRamblaAgentToolManifest, createRamblaToolCatalog } from "../tools/rambla-tools.js";
+import { createTestProjectConfigStore } from "../../../test-utils/project-config-store.js";
 import { serializeRamblaToolInputParameters } from "../tools/rambla-tool-serialization.js";
 import { OpenCodeAgentClient } from "./opencode-agent.js";
 import { OpenCodeV2AgentClient } from "./opencode/v2/agent.js";
@@ -36,10 +37,11 @@ test("real OpenCode server advertises agent-scoped notification descriptions", a
     agentManager: new AgentManager({ logger }),
     agentStorage: new AgentStorage(path.join(root, "agents"), logger),
     providerSnapshotManager,
+    projectConfigStore: createTestProjectConfigStore(),
     logger,
   };
   const bridge = new OpenCodeBridge({ ramblaHome: root, logger });
-  bridge.setManifestCatalog(createRamblaAgentToolManifest(dependencies));
+  bridge.setManifestCatalogFactory(() => createRamblaAgentToolManifest(dependencies));
   const manager = new OpenCodeServerManager({
     logger,
     resolveHomeDir: () => root,
@@ -61,19 +63,28 @@ test("real OpenCode server advertises agent-scoped notification descriptions", a
     const response = await sdk.tool.list({ directory: root, provider: "openai", model: "gpt-5.4" });
     expect(response.error).toBeUndefined();
     const agentCatalog = createRamblaToolCatalog({ ...dependencies, callerAgentId: "caller" });
-    for (const name of ["create_agent", "send_agent_prompt"]) {
-      const actual = response.data!.find((tool) => tool.id === `rambla_${name}`)!;
-      expect(actual).toBeDefined();
-      const expected = serializeRamblaToolInputParameters(agentCatalog.getTool(name)!);
-      expect(actual.parameters).toMatchObject({
-        properties: {
-          notifyOnFinish: {
-            description: (expected.properties as Record<string, { description: string }>)
-              .notifyOnFinish.description,
-          },
+    const createActual = response.data!.find((tool) => tool.id === "rambla_create_agent")!;
+    expect(createActual).toBeDefined();
+    const createExpected = serializeRamblaToolInputParameters(
+      agentCatalog.getTool("create_agent")!,
+    );
+    expect(createActual.parameters).toMatchObject({
+      properties: {
+        subscribe: {
+          description: (createExpected.properties as Record<string, { description: string }>)
+            .subscribe.description,
         },
-      });
-    }
+        detached: {
+          description: (createExpected.properties as Record<string, { description: string }>)
+            .detached.description,
+        },
+      },
+    });
+    const sendActual = response.data!.find((tool) => tool.id === "rambla_send_agent_prompt")!;
+    expect(sendActual).toBeDefined();
+    expect(sendActual.parameters).not.toMatchObject({
+      properties: { notifyOnFinish: expect.anything() },
+    });
   } finally {
     await inspection?.release();
     await manager.shutdown();
@@ -138,7 +149,7 @@ test("real OpenCode server shares one process while shell.env stays session-scop
   await bridge.start();
   const firstTools = createCallerCatalog("real-agent-one");
   const secondTools = createCallerCatalog("real-agent-two");
-  bridge.setManifestCatalog(firstTools);
+  bridge.setManifestCatalogFactory(() => firstTools);
   const manager = new OpenCodeServerManager({
     logger,
     resolveHomeDir: () => root,
@@ -270,7 +281,7 @@ test("real OpenCode server asks before running a Rambla tool with an ask rule", 
   const bridge = new OpenCodeBridge({ ramblaHome: root, logger });
   await bridge.start();
   const catalog = createCallerCatalog("ask-rule-agent");
-  bridge.setManifestCatalog(catalog);
+  bridge.setManifestCatalogFactory(() => catalog);
   const realSettings = getRealProviderRuntimeSettings("opencode");
   const runtimeSettings = {
     ...realSettings,
@@ -356,7 +367,7 @@ test("v2 native tool bridge preserves caller identity", async () => {
   const logger = createTestLogger();
   const bridge = new OpenCodeBridge({ ramblaHome: root, logger });
   const catalog = createCallerCatalog("rambla-v2-caller");
-  bridge.setManifestCatalog(catalog);
+  bridge.setManifestCatalogFactory(() => catalog);
   await bridge.start();
   const client = new OpenCodeV2AgentClient({ logger, bridge });
   let session: Awaited<ReturnType<typeof client.createSession>> | undefined;
@@ -402,37 +413,11 @@ test("v2 native tool bridge preserves caller identity", async () => {
 }, 120_000);
 
 test.each([
-  {
-    major: 1,
-    package: "opencode-ai@1.14.46",
-    windowsPackage: "opencode-windows",
-    expectedTimeline: [],
-    expectedInitialTimeline: undefined,
-    expectedNotices: undefined,
-  },
-  {
-    major: 2,
-    package: "@opencode/cli@2.0.10",
-    windowsPackage: "@opencode/cli-windows",
-    expectedTimeline: [
-      { type: "notification", level: "info", message: "This chat uses OpenCode v2." },
-    ],
-    expectedInitialTimeline: [
-      expect.objectContaining({
-        item: { type: "notification", level: "info", message: "This chat uses OpenCode v2." },
-      }),
-    ],
-    expectedNotices: [expect.objectContaining({ major: 2 })],
-  },
+  { major: 1, package: "opencode-ai@1.14.46", windowsPackage: "opencode-windows" },
+  { major: 2, package: "@opencode/cli@2.0.10", windowsPackage: "@opencode/cli-windows" },
 ])(
   "versioned runtime v$major discovers models and preserves a native session handle",
-  async ({
-    package: cliPackage,
-    windowsPackage,
-    expectedTimeline,
-    expectedInitialTimeline,
-    expectedNotices,
-  }) => {
+  async ({ package: cliPackage, windowsPackage }) => {
     const root = await mkdtemp(path.join(os.tmpdir(), "rambla-opencode-versioned-"));
     const client = new OpenCodeRuntimeClient(createTestLogger(), {
       command: {
@@ -459,9 +444,25 @@ test.each([
     let original: Awaited<ReturnType<typeof client.createSession>> | undefined;
     let resumed: Awaited<ReturnType<typeof client.resumeSession>> | undefined;
     try {
+      // Windows invokes the platform binary directly. Installing its wrapper also runs an
+      // unused postinstall binary probe, which has no timeout and can hold the fixture open.
+      const installPackage =
+        process.platform === "win32"
+          ? `${windowsPackage}-${process.arch}@${cliPackage.slice(cliPackage.lastIndexOf("@") + 1)}`
+          : cliPackage;
+      // npm abandons a stalled registry download only after its 5 minute default, past this
+      // test's budget, and the killed install keeps the fixture locked. Retry stalls sooner.
       await execCommand(
         "npm",
-        ["install", "--prefix", root, "--no-audit", "--no-fund", cliPackage],
+        [
+          "install",
+          "--prefix",
+          root,
+          "--no-audit",
+          "--no-fund",
+          "--fetch-timeout=30000",
+          installPackage,
+        ],
         {
           cwd: root,
           timeout: 180_000,
@@ -476,15 +477,14 @@ test.each([
         { persistSession: false },
       );
       const handle = await original.describePersistence();
-      expect(original.initialTimeline).toEqual(expectedInitialTimeline);
-      expect(handle.metadata?.openCodeRuntimeNotices).toEqual(expectedNotices);
+      expect(original.initialTimeline).toBeUndefined();
       resumed = await client.resumeSession(handle, { cwd: root });
       expect((await resumed.describePersistence()).nativeHandle).toBe(handle.nativeHandle);
       expect(
         (await drainPersistedTimeline(resumed)).map((event) =>
           event.type === "timeline" ? event.item : event,
         ),
-      ).toEqual(expectedTimeline);
+      ).toEqual([]);
     } finally {
       await resumed?.close();
       await original?.close();

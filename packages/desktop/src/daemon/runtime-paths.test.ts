@@ -64,9 +64,9 @@ describe("runtime-paths", () => {
     });
   });
 
-  it("uses the macOS Helper executable for packaged daemon node launches", () => {
+  it("uses the macOS Plugin Helper executable for packaged daemon node launches", () => {
     expect(resolveNodeExecPath()).toBe(
-      "/Applications/Rambla.app/Contents/Frameworks/Rambla Helper.app/Contents/MacOS/Rambla Helper",
+      "/Applications/Rambla.app/Contents/Frameworks/Rambla Helper (Plugin).app/Contents/MacOS/Rambla Helper (Plugin)",
     );
   });
 });

@@ -8,6 +8,7 @@ describe("supervisor lifecycle intents", () => {
 
     expect(source).toContain('"rambla:shutdown"');
     expect(source).toContain('"rambla:restart"');
+    expect(source).toContain('"rambla:fatal"');
     expect(source).not.toContain(legacyShutdownReason);
   });
 });

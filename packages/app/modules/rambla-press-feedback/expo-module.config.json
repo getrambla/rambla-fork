@@ -1,0 +1,5 @@
+{
+  "platforms": ["android", "ios"],
+  "android": { "modules": ["sh.rambla.pressfeedback.RamblaPressFeedbackModule"] },
+  "ios": { "modules": ["RamblaPressFeedbackModule"] }
+}

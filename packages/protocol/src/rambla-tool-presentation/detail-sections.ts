@@ -1,3 +1,4 @@
+import type { McpToolIdentity } from "../agent-types.js";
 import { getRamblaToolLeafName } from "../tool-name-normalization.js";
 import { getRamblaToolEntry, type RamblaToolDetailSpec } from "./catalog.js";
 
@@ -21,6 +22,7 @@ export type RamblaToolDetailSection =
 const FIELD_LABELS: Readonly<Record<string, string>> = {
   agentId: "Agent",
   archivedAgentIds: "Archived agents",
+  archiveOnFinish: "Archive on finish",
   baseBranch: "Base branch",
   branchName: "New branch",
   browserId: "Browser tab",
@@ -29,6 +31,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   cwd: "Working directory",
   deltaX: "Horizontal delta",
   deltaY: "Vertical delta",
+  detached: "Detached",
   doubleClick: "Double click",
   expiresIn: "Expires in",
   expiresAt: "Expires",
@@ -49,10 +52,15 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   removedDirectory: "Removed directory",
   requestId: "Request",
   scriptName: "Script",
+  serverId: "Host",
   sessionMode: "Session mode",
   sinceHours: "Since (hours)",
   sourceRef: "Source",
+  subscribe: "Subscribe",
+  subscribed: "Subscribed",
   targetRef: "Target",
+  targetStatus: "Status",
+  targetWaitingOn: "Waiting on",
   terminalId: "Terminal",
   thinkingOptionId: "Thinking",
   timeoutMs: "Timeout (ms)",
@@ -172,8 +180,9 @@ export function buildRamblaToolDetailSections(
   toolName: string,
   input: unknown,
   output: unknown,
+  mcp?: McpToolIdentity,
 ): RamblaToolDetailSection[] | null {
-  const leafName = getRamblaToolLeafName(toolName);
+  const leafName = getRamblaToolLeafName(toolName, mcp);
   if (!leafName) return null;
 
   const spec: RamblaToolDetailSpec = getRamblaToolEntry(leafName)?.detail ?? {};

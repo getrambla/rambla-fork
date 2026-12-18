@@ -1,14 +1,13 @@
-import type { ToolCallTimelineItem } from "./agent-types.js";
-import {
-  buildAgentMessageDisplay,
-  buildRamblaToolDisplay,
-} from "./rambla-tool-presentation/index.js";
+import type { McpToolIdentity, ToolCallTimelineItem } from "./agent-types.js";
+import { buildRamblaToolDisplay } from "./rambla-tool-presentation/index.js";
 import { stripCwdPrefix } from "./path-utils.js";
+import { isSpeakToolName } from "./tool-name-normalization.js";
 
 export type ToolCallDisplayInput = Pick<
   ToolCallTimelineItem,
-  "name" | "status" | "error" | "metadata" | "detail" | "agentMessage"
+  "name" | "status" | "error" | "metadata" | "detail"
 > & {
+  mcp?: McpToolIdentity;
   cwd?: string;
   /** Title of the agent a Rambla call targets, when the caller knows it. */
   targetAgentTitle?: string;
@@ -149,15 +148,23 @@ function buildUnknownDetailOverride(input: ToolCallDisplayInput): DetailDisplay 
   return {};
 }
 
+/** The label for a call that no catalog entry or detail names. */
+function buildToolName(name: string, mcp: McpToolIdentity | undefined): string {
+  // Speak is Rambla's voice tool and reads as its own action on every provider.
+  if (mcp && !isSpeakToolName(mcp.tool)) {
+    return `${mcp.server}.${mcp.tool}`;
+  }
+  return humanizeToolName(name);
+}
+
 export function buildToolCallDisplayModel(input: ToolCallDisplayInput): ToolCallDisplayModel {
   const errorText = input.status === "failed" ? formatErrorText(input.error) : undefined;
-  const ramblaDisplay = input.agentMessage
-    ? buildAgentMessageDisplay(input.agentMessage)
-    : buildRamblaToolDisplay({
-        toolName: input.name,
-        detail: input.detail,
-        targetAgentTitle: input.targetAgentTitle,
-      });
+  const ramblaDisplay = buildRamblaToolDisplay({
+    toolName: input.name,
+    mcp: input.mcp,
+    detail: input.detail,
+    targetAgentTitle: input.targetAgentTitle,
+  });
   if (ramblaDisplay) {
     return {
       displayName: ramblaDisplay.displayName,
@@ -170,7 +177,7 @@ export function buildToolCallDisplayModel(input: ToolCallDisplayInput): ToolCall
   const displayName =
     unknownDetailOverride.displayName ??
     canonicalDisplay.displayName ??
-    humanizeToolName(input.name);
+    buildToolName(input.name, input.mcp);
   const summary = unknownDetailOverride.summary ?? canonicalDisplay.summary;
 
   return {

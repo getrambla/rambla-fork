@@ -1,6 +1,7 @@
 // Browser compatibility tests run a real daemon in a separate Node runtime.
 //
 // argv: <daemonVersion> [port] [ramblaHomeRoot]
+// env: RAMBLA_PLUGIN_REGISTRY, read as the real daemon reads it.
 // A fixed port and a caller-owned home let a test stop this daemon and start a
 // replacement under the same endpoint and serverId.
 import path from "node:path";
@@ -18,12 +19,13 @@ const daemon = await createTestRamblaDaemon({
   ...(ramblaHomeRoot
     ? {
         ramblaHomeRoot,
-        staticDir: path.join(ramblaHomeRoot, "static"),
+        workDir: path.join(ramblaHomeRoot, "static"),
         // The caller removes the home so a replacement daemon keeps the same serverId.
         cleanup: false,
       }
     : {}),
   pluginsEnabled: true,
+  pluginRegistryUrl: process.env.RAMBLA_PLUGIN_REGISTRY,
   mcpEnabled: false,
   corsAllowedOrigins: ["*"],
 });

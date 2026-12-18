@@ -1,7 +1,9 @@
 {
-  "platforms": ["ios"],
+  "platforms": ["ios", "android"],
   "ios": {
-    "modules": ["RamblaHardwareKeyboardModule"],
-    "reactDelegateHandlers": ["RamblaHardwareKeyboardReactDelegateHandler"]
+    "modules": ["RamblaHardwareKeyboardModule"]
+  },
+  "android": {
+    "modules": ["sh.rambla.keyboard.RamblaHardwareKeyboardModule"]
   }
 }

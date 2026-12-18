@@ -45,7 +45,10 @@ export async function requestStreamingMarkdown(agent: StreamingMarkdownAgent): P
 
 export async function expectUnfinishedBold(page: Page): Promise<void> {
   const message = page.getByTestId("assistant-message").last();
-  await expect(message.locator(".enrm-text")).toContainText("Bold");
+  const bold = message.locator("strong");
+  await expect(bold).toContainText("Bold");
+  await expect(bold).toHaveCSS("font-weight", "700");
+  await expect(message).not.toContainText("*");
   await expect(message).not.toContainText("stays bold");
 }
 
@@ -58,6 +61,7 @@ export async function expectUnfinishedLink(
   await agent.stream.showThrough("**Bold text stays bold** and [Rambla docs");
   await expect(message).toContainText("Rambla docs");
   await expect(message.getByRole("link", { name: "Rambla docs" })).toHaveCount(0);
+  await expect(message).not.toContainText("[");
   await expect(message).not.toContainText("https:");
   await captureMarkdown(page, testInfo, "unfinished-link");
 }

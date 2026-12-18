@@ -3,7 +3,9 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   realpathSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -20,14 +22,17 @@ import {
   readRamblaWorktreeMetadata,
   writeRamblaWorktreeMetadata,
 } from "../../../utils/worktree-metadata.js";
+import { createTestProjectConfigStore } from "../../../test-utils/project-config-store.js";
 import { createWorktree, deleteRamblaWorktree } from "../../../utils/worktree.js";
 import {
+  FileBackedProjectRegistry,
   FileBackedWorkspaceRegistry,
   createPersistedProjectRecord,
   createPersistedWorkspaceRecord,
   type PersistedProjectRecord,
   type PersistedWorkspaceRecord,
 } from "../../workspace-registry.js";
+import { createWorkspaceProvisioningService } from "../workspace-provisioning/workspace-provisioning-service.js";
 import { createWorkspaceRecoveryService } from "./workspace-recovery-service.js";
 
 const NOW = "2026-07-11T10:12:30.752Z";
@@ -241,7 +246,7 @@ describe("workspace recovery", () => {
     });
 
     await expect(service.restore(workspace.workspaceId)).rejects.toThrow(
-      "Selected project directory is missing from the restored worktree",
+      "Selected project directory is missing from the recreated worktree",
     );
     expect(unarchived).toEqual([]);
     expect(existsSync(worktreeRoot)).toBe(false);
@@ -266,12 +271,209 @@ describe("workspace recovery", () => {
       kind: "unavailable",
       workspaceId: workspace.workspaceId,
       reason: "project_directory_missing",
-      message: "The source repository needed to restore this worktree no longer exists.",
+      message: "The source repository needed to unarchive this workspace no longer exists.",
     });
     await expect(service.restore(workspace.workspaceId)).rejects.toThrow(
-      "The source repository needed to restore this worktree no longer exists.",
+      "The source repository needed to unarchive this workspace no longer exists.",
     );
     expect(unarchived).toEqual([]);
+  });
+
+  test("restores a projectless managed workspace without a project when its directory exists", async () => {
+    const workspace = createWorkspace({
+      workspaceId: "wks_projectlessrestore1",
+      projectId: null,
+      cwd: "/rambla-home/workspaces/wks_projectlessrestore1",
+      kind: "directory",
+      branch: null,
+      worktreeRoot: null,
+      isRamblaOwnedWorktree: false,
+      isRamblaOwnedDirectory: true,
+      mainRepoRoot: null,
+    });
+    const { service, unarchived } = createHarness({
+      workspace,
+      project: null,
+      directories: ["/rambla-home/workspaces/wks_projectlessrestore1"],
+    });
+
+    await expect(service.inspect(workspace.workspaceId)).resolves.toEqual({
+      kind: "recoverable",
+      workspaceId: workspace.workspaceId,
+      workspaceName: "TDD reproduction",
+      action: "unarchive",
+      branch: null,
+    });
+    await service.restore(workspace.workspaceId);
+    expect(unarchived).toEqual([workspace.workspaceId]);
+  });
+
+  test("offers to recreate a projectless managed workspace whose directory is missing", async () => {
+    const workspace = createWorkspace({
+      workspaceId: "wks_projectlessmissing0",
+      projectId: null,
+      cwd: "/rambla-home/workspaces/wks_projectlessmissing0",
+      kind: "directory",
+      branch: null,
+      worktreeRoot: null,
+      isRamblaOwnedWorktree: false,
+      isRamblaOwnedDirectory: true,
+      mainRepoRoot: null,
+    });
+    const { service, unarchived } = createHarness({
+      workspace,
+      project: null,
+      directories: [],
+    });
+
+    await expect(service.inspect(workspace.workspaceId)).resolves.toEqual({
+      kind: "recoverable",
+      workspaceId: workspace.workspaceId,
+      workspaceName: "TDD reproduction",
+      action: "recreate_directory",
+      branch: null,
+    });
+    expect(unarchived).toEqual([]);
+  });
+
+  test.each([
+    {
+      name: "a record that Rambla did not create the directory for",
+      cwd: "/rambla-home/workspaces/wks_notowned000000",
+      isRamblaOwnedDirectory: false,
+    },
+    {
+      name: "a directory nested inside a managed workspace",
+      cwd: "/rambla-home/workspaces/wks_nested0000000/project",
+      isRamblaOwnedDirectory: true,
+    },
+    {
+      name: "a directory outside the managed workspaces root",
+      cwd: "/somewhere/else",
+      isRamblaOwnedDirectory: true,
+    },
+  ])("does not recreate $name", async ({ cwd, isRamblaOwnedDirectory }) => {
+    const workspace = createWorkspace({
+      workspaceId: "wks_unrecoverable0",
+      projectId: null,
+      cwd,
+      kind: "directory",
+      branch: null,
+      worktreeRoot: null,
+      isRamblaOwnedWorktree: false,
+      isRamblaOwnedDirectory,
+      mainRepoRoot: null,
+    });
+    const { service } = createHarness({ workspace, project: null, directories: [] });
+
+    await expect(service.inspect(workspace.workspaceId)).resolves.toMatchObject({
+      kind: "unavailable",
+      reason: "workspace_directory_missing",
+    });
+  });
+});
+
+describe("recreating an archived projectless managed workspace", () => {
+  function createManagedHarness() {
+    const tempDir = mkdtempSync(join(tmpdir(), "rambla-managed-recovery-"));
+    tempDirectories.push(tempDir);
+    const ramblaHome = join(tempDir, "rambla-home");
+    const workspaceRegistry = new FileBackedWorkspaceRegistry(
+      join(ramblaHome, "workspaces.json"),
+      pino({ level: "silent" }),
+    );
+    const projectRegistry = new FileBackedProjectRegistry(
+      join(ramblaHome, "projects.json"),
+      pino({ level: "silent" }),
+    );
+    const provisioning = createWorkspaceProvisioningService({
+      ramblaHome,
+      unarchiveWorkspaceAgents: async () => {},
+      workspaceRegistry,
+      projectRegistry,
+      workspaceGitService: {
+        getCheckout: async (cwd) => getCheckoutStatus(cwd),
+        getSnapshot: async () => ({
+          checkout: null,
+          forge: { pullRequest: null, checkedAt: null, error: null },
+        }),
+      },
+      isDirectory: async (target) => existsSync(target) && statSync(target).isDirectory(),
+      logger: pino({ level: "silent" }),
+    });
+    const directoryAtUnarchive: boolean[] = [];
+    const recovery = createWorkspaceRecoveryService({
+      ramblaHome,
+      getWorkspace: (id) => workspaceRegistry.get(id),
+      getProject: (id) => projectRegistry.get(id),
+      isDirectory: async (target) => existsSync(target) && statSync(target).isDirectory(),
+      unarchiveWorkspace: async (workspace) => {
+        directoryAtUnarchive.push(existsSync(workspace.cwd));
+        await provisioning.ensureWorkspaceRecordUnarchived(workspace);
+      },
+    });
+    return { ramblaHome, workspaceRegistry, recovery, directoryAtUnarchive };
+  }
+
+  test("creates the directory before unarchiving so reconciliation never re-archives it", async () => {
+    const { ramblaHome, workspaceRegistry, recovery, directoryAtUnarchive } =
+      createManagedHarness();
+    const cwd = join(ramblaHome, "workspaces", "wks_0123456789abcdef");
+    await workspaceRegistry.upsert(
+      createWorkspace({
+        workspaceId: "wks_0123456789abcdef",
+        projectId: null,
+        cwd,
+        kind: "directory",
+        branch: null,
+        worktreeRoot: null,
+        isRamblaOwnedWorktree: false,
+        isRamblaOwnedDirectory: true,
+        mainRepoRoot: null,
+      }),
+    );
+
+    await expect(recovery.restore("wks_0123456789abcdef")).resolves.toEqual({
+      workspaceId: "wks_0123456789abcdef",
+      action: "recreate_directory",
+    });
+
+    expect(directoryAtUnarchive).toEqual([true]);
+    expect(readdirSync(cwd)).toEqual([]);
+    expect((await workspaceRegistry.get("wks_0123456789abcdef"))?.archivedAt).toBeNull();
+  });
+
+  test("a deleted git init directory comes back as a plain empty directory workspace", async () => {
+    const { ramblaHome, workspaceRegistry, recovery } = createManagedHarness();
+    const cwd = join(ramblaHome, "workspaces", "wks_fedcba9876543210");
+    await workspaceRegistry.upsert(
+      createWorkspace({
+        workspaceId: "wks_fedcba9876543210",
+        projectId: null,
+        cwd,
+        kind: "local_checkout",
+        displayName: "main",
+        branch: "main",
+        head: "refs/heads/main",
+        worktreeRoot: cwd,
+        isRamblaOwnedWorktree: false,
+        isRamblaOwnedDirectory: true,
+        mainRepoRoot: cwd,
+      }),
+    );
+
+    await recovery.restore("wks_fedcba9876543210");
+
+    const restored = await workspaceRegistry.get("wks_fedcba9876543210");
+    expect(restored).toMatchObject({
+      archivedAt: null,
+      kind: "directory",
+      branch: null,
+      worktreeRoot: null,
+      mainRepoRoot: null,
+      isRamblaOwnedDirectory: true,
+    });
+    expect(existsSync(join(cwd, ".git"))).toBe(false);
   });
 });
 
@@ -295,8 +497,23 @@ function createGitRepository(): { tempDir: string; repoDir: string } {
   return { tempDir, repoDir };
 }
 
-async function createBaseRecoveryFixture(baseBranch: string | null) {
-  const { tempDir, repoDir } = createGitRepository();
+async function createBaseRecoveryFixture(
+  baseBranch: string | null,
+  options: { bareSource?: boolean } = {},
+) {
+  const { tempDir, repoDir: checkoutDir } = createGitRepository();
+  const repoDir = options.bareSource ? join(realpathSync(tempDir), "repo.git") : checkoutDir;
+  if (options.bareSource) {
+    execFileSync("git", ["clone", "--bare", "-q", checkoutDir, repoDir], { stdio: "pipe" });
+    // A bare clone does not copy the checkout's local config; its linked worktrees share this one.
+    for (const [key, value] of [
+      ["user.name", "Rambla Test"],
+      ["user.email", "test@example.com"],
+      ["core.autocrlf", "false"],
+    ]) {
+      execFileSync("git", ["--git-dir", repoDir, "config", key, value], { stdio: "pipe" });
+    }
+  }
   const ramblaHome = join(tempDir, "rambla-home");
   const created = await createWorktree({
     cwd: repoDir,
@@ -334,12 +551,21 @@ async function createBaseRecoveryFixture(baseBranch: string | null) {
       await registry.update(record.workspaceId, (value) => ({ ...value, archivedAt: null }));
     },
   });
-  async function archiveAndRemove() {
-    await archivePersistedWorkspaceRecord({
-      workspaceId: workspace.workspaceId,
-      workspaceRegistry: registry,
+  async function archiveAndRemove(legacy = false) {
+    if (legacy) {
+      await registry.archive(workspace.workspaceId, new Date().toISOString());
+    } else {
+      await archivePersistedWorkspaceRecord({
+        workspaceId: workspace.workspaceId,
+        workspaceRegistry: registry,
+      });
+    }
+    await deleteRamblaWorktree({
+      cwd: repoDir,
+      worktreePath: workspace.cwd,
+      ramblaHome,
+      projectConfigStore: createTestProjectConfigStore(),
     });
-    await deleteRamblaWorktree({ cwd: repoDir, worktreePath: workspace.cwd, ramblaHome });
     expect(existsSync(workspace.cwd)).toBe(false);
   }
   return { workspace, registry, service, ramblaHome, repoDir, tempDir, archiveAndRemove };
@@ -347,7 +573,7 @@ async function createBaseRecoveryFixture(baseBranch: string | null) {
 
 test("preserves ordinary checkout behavior when no separate base was recorded", async () => {
   const fixture = await createBaseRecoveryFixture(null);
-  writeRamblaWorktreeMetadata(fixture.workspace.cwd, { baseRefName: "feature" });
+  await writeRamblaWorktreeMetadata(fixture.workspace.cwd, { baseRefName: "feature" });
   await fixture.archiveAndRemove();
   await fixture.service.restore(fixture.workspace.workspaceId);
   expect((await fixture.registry.get(fixture.workspace.workspaceId))?.baseBranch).toBeNull();
@@ -355,6 +581,134 @@ test("preserves ordinary checkout behavior when no separate base was recorded", 
     await getCheckoutStatus(fixture.workspace.cwd, { ramblaHome: fixture.ramblaHome }),
   ).toMatchObject({ currentBranch: "feature", baseRef: "feature" });
 });
+
+test("records the full HEAD ref of an archived checkout", async () => {
+  const fixture = await createBaseRecoveryFixture(null);
+  await fixture.archiveAndRemove();
+  expect(await fixture.registry.get(fixture.workspace.workspaceId)).toMatchObject({
+    branch: "feature",
+    head: "refs/heads/feature",
+  });
+});
+
+test("archives a workspace whose worktree Git administration is missing", async () => {
+  const fixture = await createBaseRecoveryFixture(null);
+  const gitDir = execFileSync("git", ["rev-parse", "--absolute-git-dir"], {
+    cwd: fixture.workspace.cwd,
+    encoding: "utf8",
+  }).trim();
+  rmSync(gitDir, { recursive: true, force: true });
+  await archivePersistedWorkspaceRecord({
+    workspaceId: fixture.workspace.workspaceId,
+    workspaceRegistry: fixture.registry,
+  });
+  expect((await fixture.registry.get(fixture.workspace.workspaceId))?.archivedAt).toBeTruthy();
+});
+
+test("restores a branch that shares its name with a tag", async () => {
+  const fixture = await createBaseRecoveryFixture("main");
+  execFileSync("git", ["tag", "feature"], { cwd: fixture.repoDir });
+  await fixture.archiveAndRemove();
+  expect((await fixture.registry.get(fixture.workspace.workspaceId))?.head).toBe(
+    "refs/heads/feature",
+  );
+  expect(await fixture.service.inspect(fixture.workspace.workspaceId)).toMatchObject({
+    branch: "feature",
+  });
+  await fixture.service.restore(fixture.workspace.workspaceId);
+  expect(
+    execFileSync("git", ["symbolic-ref", "HEAD"], {
+      cwd: fixture.workspace.cwd,
+      encoding: "utf8",
+    }).trim(),
+  ).toBe("refs/heads/feature");
+});
+
+test("restores detached HEAD even when the stored branch is stale", async () => {
+  const fixture = await createBaseRecoveryFixture("main");
+  execFileSync("git", ["switch", "--detach"], { cwd: fixture.workspace.cwd });
+  const commit = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: fixture.workspace.cwd,
+    encoding: "utf8",
+  }).trim();
+  await fixture.archiveAndRemove();
+  expect(await fixture.registry.get(fixture.workspace.workspaceId)).toMatchObject({
+    branch: "feature",
+    head: commit,
+  });
+  expect(await fixture.service.inspect(fixture.workspace.workspaceId)).toMatchObject({
+    branch: null,
+  });
+  await fixture.service.restore(fixture.workspace.workspaceId);
+  expect(
+    execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+      cwd: fixture.workspace.cwd,
+      encoding: "utf8",
+    }).trim(),
+  ).toBe("HEAD");
+  expect(
+    execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: fixture.workspace.cwd,
+      encoding: "utf8",
+    }).trim(),
+  ).toBe(commit);
+});
+
+test.each(["manual", "reconciliation"] as const)(
+  "a later %s archive without a readable HEAD restores the latest recorded branch",
+  async (route) => {
+    const fixture = await createBaseRecoveryFixture("main");
+    await fixture.archiveAndRemove();
+    await fixture.service.restore(fixture.workspace.workspaceId);
+    execFileSync("git", ["switch", "-c", "feature-b"], { cwd: fixture.workspace.cwd });
+    writeFileSync(join(fixture.workspace.cwd, "newer.txt"), "newer\n");
+    execFileSync("git", ["add", "newer.txt"], { cwd: fixture.workspace.cwd });
+    execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-m", "newer"], {
+      cwd: fixture.workspace.cwd,
+    });
+    const commit = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: fixture.workspace.cwd,
+      encoding: "utf8",
+    }).trim();
+    // Placement reconciliation records the branch observed while the workspace is active.
+    await fixture.registry.update(fixture.workspace.workspaceId, (workspace) => ({
+      ...workspace,
+      branch: "feature-b",
+    }));
+    execFileSync("git", ["worktree", "remove", "--force", fixture.workspace.cwd], {
+      cwd: fixture.repoDir,
+    });
+    if (route === "manual") {
+      await archivePersistedWorkspaceRecord({
+        workspaceId: fixture.workspace.workspaceId,
+        workspaceRegistry: fixture.registry,
+      });
+    } else {
+      await fixture.registry.archive(fixture.workspace.workspaceId, new Date().toISOString());
+    }
+
+    expect(await fixture.registry.get(fixture.workspace.workspaceId)).toMatchObject({
+      branch: "feature-b",
+      head: undefined,
+    });
+    expect(await fixture.service.inspect(fixture.workspace.workspaceId)).toMatchObject({
+      branch: "feature-b",
+    });
+    await fixture.service.restore(fixture.workspace.workspaceId);
+    expect(
+      execFileSync("git", ["symbolic-ref", "HEAD"], {
+        cwd: fixture.workspace.cwd,
+        encoding: "utf8",
+      }).trim(),
+    ).toBe("refs/heads/feature-b");
+    expect(
+      execFileSync("git", ["rev-parse", "HEAD"], {
+        cwd: fixture.workspace.cwd,
+        encoding: "utf8",
+      }).trim(),
+    ).toBe(commit);
+  },
+);
 
 test("restores a branchless workspace from its recorded base so work can continue", async () => {
   const fixture = await createBaseRecoveryFixture("refs/heads/release");
@@ -367,7 +721,7 @@ test("restores a branchless workspace from its recorded base so work can continu
     ...workspace,
     branch: null,
   }));
-  await fixture.archiveAndRemove();
+  await fixture.archiveAndRemove(true);
 
   await expect(fixture.service.inspect(fixture.workspace.workspaceId)).resolves.toMatchObject({
     kind: "recoverable",
@@ -403,7 +757,7 @@ test("restores a branchless workspace from the repository default when its base 
     ...workspace,
     branch: null,
   }));
-  await fixture.archiveAndRemove();
+  await fixture.archiveAndRemove(true);
 
   await expect(fixture.service.restore(fixture.workspace.workspaceId)).resolves.toEqual({
     workspaceId: fixture.workspace.workspaceId,
@@ -419,6 +773,44 @@ test("restores a branchless workspace from the repository default when its base 
   );
 });
 
+test("restores the archived detached checkout at its recorded commit", async () => {
+  const fixture = await createBaseRecoveryFixture("refs/heads/main");
+  execFileSync("git", ["switch", "--detach"], { cwd: fixture.workspace.cwd });
+  writeFileSync(join(fixture.workspace.cwd, "detached.txt"), "detached\n");
+  execFileSync("git", ["add", "detached.txt"], { cwd: fixture.workspace.cwd });
+  execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-m", "detached"], {
+    cwd: fixture.workspace.cwd,
+  });
+  const commit = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: fixture.workspace.cwd,
+    encoding: "utf8",
+  }).trim();
+  await fixture.archiveAndRemove();
+  expect(await fixture.registry.get(fixture.workspace.workspaceId)).toMatchObject({
+    branch: "feature",
+    head: commit,
+  });
+  execFileSync("git", ["reflog", "expire", "--expire=now", "--all"], { cwd: fixture.repoDir });
+  execFileSync("git", ["gc", "--prune=now"], { cwd: fixture.repoDir });
+  await fixture.service.restore(fixture.workspace.workspaceId);
+  expect(await readRamblaWorktreeMetadata(fixture.workspace.cwd)).toMatchObject({
+    baseRefName: "main",
+    baseRef: "refs/heads/main",
+  });
+  expect(
+    execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: fixture.workspace.cwd,
+      encoding: "utf8",
+    }).trim(),
+  ).toBe(commit);
+  expect(
+    execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+      cwd: fixture.workspace.cwd,
+      encoding: "utf8",
+    }).trim(),
+  ).toBe("HEAD");
+});
+
 test("restores the branch HEAD with a base name when the exact base is missing", async () => {
   const fixture = await createBaseRecoveryFixture("refs/remotes/upstream/main");
   const headBeforeArchive = execFileSync("git", ["rev-parse", "HEAD"], {
@@ -432,7 +824,7 @@ test("restores the branch HEAD with a base name when the exact base is missing",
   });
   expect(existsSync(fixture.workspace.cwd)).toBe(true);
   expect((await fixture.registry.get(fixture.workspace.workspaceId))?.archivedAt).toBeNull();
-  const metadata = readRamblaWorktreeMetadata(fixture.workspace.cwd);
+  const metadata = await readRamblaWorktreeMetadata(fixture.workspace.cwd);
   expect(metadata).toMatchObject({ baseRefName: "main" });
   expect(metadata?.baseRef).toBeUndefined();
   expect(
@@ -452,7 +844,9 @@ test("restore fetches a deleted local branch from origin and retains its base", 
   await fixture.archiveAndRemove();
   execFileSync("git", ["branch", "-D", "feature"], { cwd: fixture.repoDir });
   await fixture.service.restore(fixture.workspace.workspaceId);
-  expect(readRamblaWorktreeMetadata(fixture.workspace.cwd)?.baseRef).toBe("refs/heads/main");
+  expect((await readRamblaWorktreeMetadata(fixture.workspace.cwd))?.baseRef).toBe(
+    "refs/heads/main",
+  );
   expect(
     await getCheckoutStatus(fixture.workspace.cwd, { ramblaHome: fixture.ramblaHome }),
   ).toMatchObject({
@@ -477,4 +871,265 @@ test("restore rejects a branch checked out elsewhere without inventing another b
       encoding: "utf8",
     }).trim(),
   ).toBe("* feature");
+});
+
+test("restores a workspace after the last checkout of a bare repository is archived", async () => {
+  const fixture = await createBaseRecoveryFixture("main", { bareSource: true });
+  await fixture.archiveAndRemove();
+
+  await expect(fixture.service.restore(fixture.workspace.workspaceId)).resolves.toEqual({
+    workspaceId: fixture.workspace.workspaceId,
+    action: "restore",
+  });
+  expect(readFileSync(join(fixture.workspace.cwd, "feature.txt"), "utf8")).toBe("feature\n");
+  expect(
+    execFileSync("git", ["symbolic-ref", "HEAD"], {
+      cwd: fixture.workspace.cwd,
+      encoding: "utf8",
+    }).trim(),
+  ).toBe("refs/heads/feature");
+});
+
+test("restores a user-created worktree at its recorded path outside Rambla's root", async () => {
+  const { tempDir, repoDir } = createGitRepository();
+  const worktreeRoot = join(realpathSync(tempDir), "external-worktree");
+  execFileSync("git", ["worktree", "add", "-b", "external-feature", worktreeRoot], {
+    cwd: repoDir,
+    stdio: "pipe",
+  });
+  const workspace = createWorkspace({
+    cwd: worktreeRoot,
+    worktreeRoot,
+    mainRepoRoot: repoDir,
+    branch: "external-feature",
+    baseBranch: "main",
+    isRamblaOwnedWorktree: false,
+  });
+  execFileSync("git", ["worktree", "remove", worktreeRoot], { cwd: repoDir, stdio: "pipe" });
+  const unarchived: string[] = [];
+  const service = createWorkspaceRecoveryService({
+    ramblaHome: join(tempDir, "rambla-home"),
+    getWorkspace: async () => workspace,
+    getProject: async () => createProject({ rootPath: repoDir }),
+    isDirectory: async (target) => existsSync(target) && statSync(target).isDirectory(),
+    unarchiveWorkspace: async (record) => {
+      unarchived.push(record.workspaceId);
+    },
+  });
+  await expect(service.restore(workspace.workspaceId)).resolves.toEqual({
+    workspaceId: workspace.workspaceId,
+    action: "restore",
+  });
+  expect(readFileSync(join(worktreeRoot, "README.md"), "utf8").trim()).toBe("initial");
+  expect(
+    execFileSync("git", ["branch", "--show-current"], {
+      cwd: worktreeRoot,
+      encoding: "utf8",
+    }).trim(),
+  ).toBe("external-feature");
+  expect(unarchived).toEqual([workspace.workspaceId]);
+});
+
+describe("recovery approval ownership for shared archived history", () => {
+  async function setupSlugReuseHistory(options: { keepLatestCheckoutOnDisk: boolean }) {
+    const { tempDir, repoDir } = createGitRepository();
+    const ramblaHome = join(tempDir, "rambla-home");
+    const workspaceRegistry = new FileBackedWorkspaceRegistry(
+      join(ramblaHome, "workspaces.json"),
+      pino({ level: "silent" }),
+    );
+    const projectRegistry = new FileBackedProjectRegistry(
+      join(ramblaHome, "projects.json"),
+      pino({ level: "silent" }),
+    );
+    const provisioning = createWorkspaceProvisioningService({
+      unarchiveWorkspaceAgents: async () => {},
+      workspaceRegistry,
+      projectRegistry,
+      workspaceGitService: {
+        getCheckout: async (cwd) => getCheckoutStatus(cwd),
+        getSnapshot: async () => ({
+          checkout: null,
+          forge: { pullRequest: null, checkedAt: null, error: null },
+        }),
+      },
+      isDirectory: async (target) => existsSync(target) && statSync(target).isDirectory(),
+      logger: pino({ level: "silent" }),
+    });
+
+    const firstWorktree = await createWorktree({
+      cwd: repoDir,
+      worktreeSlug: "shared-slug",
+      source: { kind: "branch-off", branchName: "feature/older-approved", baseBranch: "main" },
+      ramblaHome,
+    });
+    const olderApproved = await provisioning.createWorkspaceForWorktree({
+      sourceCwd: repoDir,
+      repoRoot: repoDir,
+      cwd: firstWorktree.worktreePath,
+      worktreeRoot: firstWorktree.worktreePath,
+      branch: firstWorktree.branchName,
+      baseBranch: firstWorktree.baseRef,
+      title: null,
+      isRamblaOwnedWorktree: true,
+    });
+    await workspaceRegistry.archive(olderApproved.workspaceId, "2026-04-01T00:00:00.000Z");
+    await deleteRamblaWorktree({
+      cwd: repoDir,
+      worktreePath: firstWorktree.worktreePath,
+      ramblaHome,
+      projectConfigStore: createTestProjectConfigStore(),
+    });
+
+    const untrustedSource = {
+      kind: "change_request" as const,
+      forge: "github",
+      number: 72,
+      headRepository: "contributor/repo",
+    };
+    const secondWorktree = await createWorktree({
+      cwd: repoDir,
+      worktreeSlug: "shared-slug",
+      source: { kind: "branch-off", branchName: "contributor/pr-72", baseBranch: "main" },
+      ramblaHome,
+    });
+    await writeRamblaWorktreeMetadata(secondWorktree.worktreePath, {
+      baseRefName: "main",
+      untrustedSource,
+    });
+    const laterUntrusted = await provisioning.createWorkspaceForWorktree({
+      sourceCwd: repoDir,
+      repoRoot: repoDir,
+      cwd: secondWorktree.worktreePath,
+      worktreeRoot: secondWorktree.worktreePath,
+      branch: secondWorktree.branchName,
+      baseBranch: secondWorktree.baseRef,
+      title: null,
+      isRamblaOwnedWorktree: true,
+      untrustedSource,
+    });
+    await workspaceRegistry.archive(laterUntrusted.workspaceId, "2026-04-02T00:00:00.000Z");
+    if (!options.keepLatestCheckoutOnDisk) {
+      await deleteRamblaWorktree({
+        cwd: repoDir,
+        worktreePath: secondWorktree.worktreePath,
+        ramblaHome,
+        projectConfigStore: createTestProjectConfigStore(),
+      });
+    }
+
+    const recovery = createWorkspaceRecoveryService({
+      ramblaHome,
+      getWorkspace: (id) => workspaceRegistry.get(id),
+      getProject: (id) => projectRegistry.get(id),
+      isDirectory: async (target) => existsSync(target) && statSync(target).isDirectory(),
+      unarchiveWorkspace: async (workspace) => {
+        await provisioning.ensureWorkspaceRecordUnarchived(workspace);
+      },
+    });
+
+    return {
+      olderApproved,
+      untrustedSource,
+      worktreePath: firstWorktree.worktreePath,
+      workspaceRegistry,
+      recovery,
+    };
+  }
+
+  test("restoring a deleted approved workspace after slug reuse keeps the recreated worktree approved", async () => {
+    const { olderApproved, worktreePath, workspaceRegistry, recovery } =
+      await setupSlugReuseHistory({ keepLatestCheckoutOnDisk: false });
+
+    const result = await recovery.restore(olderApproved.workspaceId);
+
+    expect(result).toEqual({ workspaceId: olderApproved.workspaceId, action: "restore" });
+    const restored = await workspaceRegistry.get(olderApproved.workspaceId);
+    expect(restored?.archivedAt).toBeNull();
+    expect(restored?.untrustedSource).toBeUndefined();
+    expect((await readRamblaWorktreeMetadata(worktreePath))?.untrustedSource).toBeUndefined();
+  });
+
+  test("unarchiving onto a retained unapproved checkout inherits untrustedSource from worktree metadata", async () => {
+    const { olderApproved, untrustedSource, workspaceRegistry, recovery } =
+      await setupSlugReuseHistory({ keepLatestCheckoutOnDisk: true });
+
+    const result = await recovery.restore(olderApproved.workspaceId);
+
+    expect(result).toEqual({ workspaceId: olderApproved.workspaceId, action: "unarchive" });
+    const restored = await workspaceRegistry.get(olderApproved.workspaceId);
+    expect(restored?.archivedAt).toBeNull();
+    expect(restored?.untrustedSource).toEqual(untrustedSource);
+  });
+
+  test("inspect and concurrent restore wait for deferred workspace publication instead of failing mid-unarchive", async () => {
+    const workspace: PersistedWorkspaceRecord = {
+      workspaceId: "ws-deferred-recovery",
+      projectId: "proj-1",
+      cwd: "/tmp/ws-deferred-recovery",
+      kind: "local_checkout",
+      displayName: "main",
+      title: null,
+      branch: "main",
+      baseBranch: null,
+      head: undefined,
+      isRamblaOwnedWorktree: false,
+      worktreeRoot: null,
+      mainRepoRoot: null,
+      createdAt: "2026-04-01T00:00:00.000Z",
+      updatedAt: "2026-04-01T00:00:00.000Z",
+      archivedAt: null,
+      autoArchivedChangeRequestUrl: null,
+      pinnedAt: null,
+      metadata: {},
+      background: false,
+    };
+
+    let settling = true;
+    let releaseDeferral!: () => void;
+    const deferralSettled = new Promise<boolean>((resolve) => {
+      releaseDeferral = () => {
+        settling = false;
+        resolve(true);
+      };
+    });
+    const unarchiveWorkspace = vi.fn(async () => {});
+    const service = createWorkspaceRecoveryService({
+      ramblaHome: "/tmp/rambla-home",
+      getWorkspace: async () => workspace,
+      getProject: async () => null,
+      isDirectory: async () => true,
+      unarchiveWorkspace,
+      waitForDeferredPublication: () => (settling ? deferralSettled : Promise.resolve(false)),
+    });
+
+    let inspectSettled = false;
+    let restoreSettled = false;
+    const inspectPromise = service.inspect(workspace.workspaceId).then((state) => {
+      inspectSettled = true;
+      return state;
+    });
+    const restorePromise = service.restore(workspace.workspaceId).then((result) => {
+      restoreSettled = true;
+      return result;
+    });
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(inspectSettled).toBe(false);
+    expect(restoreSettled).toBe(false);
+
+    releaseDeferral();
+    const [inspectResult, restoreResult] = await Promise.all([inspectPromise, restorePromise]);
+    expect(inspectResult).toMatchObject({
+      kind: "unavailable",
+      workspaceId: workspace.workspaceId,
+      reason: "workspace_not_archived",
+    });
+    expect(restoreResult).toEqual({
+      workspaceId: workspace.workspaceId,
+      action: "unarchive",
+    });
+    expect(unarchiveWorkspace).not.toHaveBeenCalled();
+  });
 });

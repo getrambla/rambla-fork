@@ -1,9 +1,9 @@
-import type { ToolCallDetail } from "../agent-types.js";
+import type { McpToolIdentity, ToolCallDetail } from "../agent-types.js";
 import { getRamblaToolLeafName, isRamblaToolName } from "../tool-name-normalization.js";
 import { getRamblaToolEntry, RAMBLA_TOOL_CATALOG, type RamblaToolName } from "./catalog.js";
 import { toSummaryText } from "./summary-text.js";
 
-export { buildAgentMessageDisplay, type AgentMessageDisplay } from "./agent-message.js";
+export { legacyAgentNotificationToolCall } from "./agent-message.js";
 export {
   buildRamblaToolDetailSections,
   type RamblaToolDetailField,
@@ -14,6 +14,7 @@ export type { RamblaToolName };
 
 export interface RamblaToolDisplayInput {
   toolName: string;
+  mcp?: McpToolIdentity;
   detail: ToolCallDetail;
   /** Title of the agent named by the call's `agentId`, when the caller knows it. */
   targetAgentTitle?: string;
@@ -28,7 +29,9 @@ export const RAMBLA_TOOL_NAMES = Object.keys(RAMBLA_TOOL_CATALOG) as readonly Ra
 
 /** Returns null for tools outside the Rambla namespace. */
 export function buildRamblaToolDisplay(input: RamblaToolDisplayInput): RamblaToolDisplay | null {
-  const leafName = ramblaLeafName(input.toolName);
+  // Canonical details own internal lifecycle rows such as worktree setup.
+  if (input.detail.type !== "unknown") return null;
+  const leafName = ramblaLeafName(input.toolName, input.mcp);
   if (!leafName) return null;
   const entry = getRamblaToolEntry(leafName);
   if (!entry) return { displayName: humanizeLeafName(leafName) };
@@ -39,17 +42,30 @@ export function buildRamblaToolDisplay(input: RamblaToolDisplayInput): RamblaToo
   return { displayName: entry.label, ...(summary ? { summary } : {}) };
 }
 
+/** A semantic action label for summaries, sharing the tool presentation catalog. */
+export function getRamblaToolActionLabel(toolName: string, mcp?: McpToolIdentity): string | null {
+  const leafName = ramblaLeafName(toolName, mcp);
+  if (!leafName) return null;
+  return getRamblaToolEntry(leafName)?.completedLabel ?? humanizeLeafName(leafName);
+}
+
 /** The agent a Rambla call acts on, so callers can resolve its title. */
 export function getRamblaToolTargetAgentId(
   toolName: string,
   detail: ToolCallDetail | undefined,
+  mcp?: McpToolIdentity,
 ): string | null {
-  if (!detail || !ramblaLeafName(toolName)) return null;
+  if (!detail || !ramblaLeafName(toolName, mcp)) return null;
   return readString(readToolInput(detail).agentId) ?? null;
 }
 
-function ramblaLeafName(toolName: string): string | null {
-  return isRamblaToolName(toolName) ? getRamblaToolLeafName(toolName) : null;
+function ramblaLeafName(toolName: string, mcp: McpToolIdentity | undefined): string | null {
+  if (isRamblaToolName(toolName, mcp)) return getRamblaToolLeafName(toolName, mcp);
+  if (mcp) return null;
+  const normalized = toolName.trim().toLowerCase();
+  return normalized.startsWith("rambla_") && !normalized.startsWith("rambla__")
+    ? normalized.slice("rambla_".length)
+    : null;
 }
 
 function readToolInput(detail: ToolCallDetail): Readonly<Record<string, unknown>> {

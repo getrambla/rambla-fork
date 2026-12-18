@@ -1,0 +1,1 @@
+{ "id": "tailscale-funnel", "requirements": { "rambla": ">=0.17.6" } }

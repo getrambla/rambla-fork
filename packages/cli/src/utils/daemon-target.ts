@@ -1,5 +1,5 @@
 import { parseHostTarget } from "@getrambla/protocol/host-target";
-import { resolveRamblaHome } from "@getrambla/server/daemon-control";
+import { resolveRamblaHome } from "@getrambla/server/daemon-files";
 
 export type DaemonTarget = { kind: "instance"; home: string } | { kind: "endpoint"; host: string };
 

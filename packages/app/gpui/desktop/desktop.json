@@ -1,0 +1,12 @@
+{
+  "identifier": "sh.rambla.gpui",
+  "icon": "../../../desktop/assets/icon.png",
+  "window": {
+    "title": "Rambla",
+    "width": 1200,
+    "height": 800,
+    "titleBar": "hidden",
+    "menuBar": false
+  },
+  "bundle": { "macos": { "minimumSystemVersion": "15.0" } }
+}

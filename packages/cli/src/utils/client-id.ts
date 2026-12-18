@@ -1,4 +1,4 @@
-import { ensurePrivateDirectory } from "@getrambla/server/daemon-control";
+import { ensurePrivateDirectory } from "@getrambla/server/daemon-files";
 import { readFile, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";

@@ -51,8 +51,11 @@ export interface NpmGlobalRamblaInstall {
 
 export interface NpmGlobalRamblaCli {
   inspect(options?: NpmGlobalOptions): Promise<NpmGlobalRamblaInstall>;
-  installLatest(options?: NpmGlobalOptions): Promise<CommandResult>;
+  install(distTag: NpmDistTag, options?: NpmGlobalOptions): Promise<CommandResult>;
 }
+
+/** npm's `latest` dist-tag carries Stable releases and `nightly` carries Nightlies. */
+export type NpmDistTag = "latest" | "nightly";
 
 interface NpmGlobalOptions {
   prefix?: string;
@@ -143,11 +146,11 @@ export class DefaultNpmGlobalRamblaCli implements NpmGlobalRamblaCli {
     return install;
   }
 
-  installLatest(options: NpmGlobalOptions = {}): Promise<CommandResult> {
+  install(distTag: NpmDistTag, options: NpmGlobalOptions = {}): Promise<CommandResult> {
     const prefixArgs = options.prefix ? ["--prefix", options.prefix] : [];
     return this.runCommand(
       "npm",
-      ["install", "-g", `${RAMBLA_CLI_PACKAGE}@latest`, ...prefixArgs],
+      ["install", "-g", `${RAMBLA_CLI_PACKAGE}@${distTag}`, ...prefixArgs],
       {
         timeout: NPM_INSTALL_TIMEOUT_MS,
         maxBuffer: NPM_MAX_BUFFER_BYTES,

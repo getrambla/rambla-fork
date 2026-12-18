@@ -42,7 +42,7 @@ export default function(server) {
   );
   const options = {
     ramblaHomeRoot: path.join(root, "daemon"),
-    staticDir: path.join(root, "static"),
+    workDir: path.join(root, "static"),
     cleanup: false,
     pluginsEnabled: true,
     plugins: {

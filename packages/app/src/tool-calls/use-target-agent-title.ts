@@ -1,4 +1,4 @@
-import type { ToolCallDetail } from "@getrambla/protocol/agent-types";
+import type { ToolCallDetail, McpToolIdentity } from "@getrambla/protocol/agent-types";
 import { getRamblaToolTargetAgentId } from "@getrambla/protocol/rambla-tool-presentation/index";
 import { useSessionStore } from "@/stores/session-store";
 
@@ -6,9 +6,10 @@ import { useSessionStore } from "@/stores/session-store";
 export function useTargetAgentTitle(input: {
   serverId: string | undefined;
   toolName: string;
+  mcp?: McpToolIdentity;
   detail: ToolCallDetail | undefined;
 }): string | undefined {
-  const agentId = getRamblaToolTargetAgentId(input.toolName, input.detail);
+  const agentId = getRamblaToolTargetAgentId(input.toolName, input.detail, input.mcp);
   const { serverId } = input;
   return useSessionStore((state) => {
     if (!serverId || !agentId) return undefined;

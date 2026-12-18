@@ -1,0 +1,4 @@
+{
+  "id": "preview-deploys",
+  "requirements": { "rambla": ">=0.8.0" }
+}

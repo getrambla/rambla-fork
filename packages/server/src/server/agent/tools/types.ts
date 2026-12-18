@@ -1,5 +1,9 @@
 import type { z } from "zod";
+import type { BuiltInToolGroup, DaemonPermission } from "@getrambla/protocol/messages";
 import type { ProviderRamblaToolsPolicy } from "@getrambla/protocol/provider-config";
+
+export type RamblaToolGroup = BuiltInToolGroup | "voice" | "plugin";
+export type RamblaToolScope = "agent" | "top-level" | "both";
 
 export class RamblaToolInputError extends Error {
   readonly status = 400;
@@ -16,6 +20,8 @@ export class RamblaToolInputError extends Error {
 export interface RamblaToolExecutionContext {
   signal?: AbortSignal;
   sendUpdate?: (update: RamblaToolResult) => void;
+  /** Tells the caller the tool is still working. Absent when the caller did not ask for progress. */
+  notifyProgress?: () => void;
 }
 
 export interface RamblaToolResult {
@@ -34,6 +40,9 @@ export interface RamblaToolConfig {
 export interface RamblaToolDefinition extends RamblaToolConfig {
   name: string;
   description: string;
+  group: RamblaToolGroup;
+  scope: RamblaToolScope;
+  permission: DaemonPermission;
   handler: (input: unknown, context: RamblaToolExecutionContext) => Promise<RamblaToolResult>;
 }
 

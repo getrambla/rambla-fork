@@ -1,17 +1,25 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, afterAll } from "vitest";
 import {
   createWorktree as createWorktreePrimitive,
   deriveWorktreeProjectHash,
-  deleteRamblaWorktree,
+  deleteRamblaWorktree as deleteRamblaWorktreePrimitive,
+  readWorktreeHead,
   isRamblaOwnedWorktreeCwd,
+  listRamblaWorktrees,
   mapWorkspaceCwdToWorktree,
+  runWorktreeSetupCommands as runWorktreeSetupCommandsPrimitive,
+  runWorktreeTeardownCommands as runWorktreeTeardownCommandsPrimitive,
   slugify,
+  WorktreeSetupError,
   type CreateWorktreeOptions,
+  type DeleteRamblaWorktreeOptions,
   type WorktreeConfig,
 } from "./worktree";
+import { createTestProjectConfigStore } from "../test-utils/project-config-store.js";
 import { execFileSync } from "child_process";
 import { rm } from "node:fs/promises";
 import {
+  cpSync,
   mkdtempSync,
   mkdirSync,
   rmSync,
@@ -25,6 +33,35 @@ import { join } from "path";
 import { createServer, type AddressInfo, type Socket } from "net";
 import { tmpdir } from "os";
 import { createRealpathAwarePathMatcher } from "./path";
+
+function runWorktreeSetupCommands(
+  options: Omit<Parameters<typeof runWorktreeSetupCommandsPrimitive>[0], "projectConfigStore">,
+) {
+  return runWorktreeSetupCommandsPrimitive({
+    ...options,
+    projectConfigStore: createTestProjectConfigStore(),
+  });
+}
+
+function runWorktreeTeardownCommands(
+  options: Omit<Parameters<typeof runWorktreeTeardownCommandsPrimitive>[0], "projectConfigStore">,
+) {
+  return runWorktreeTeardownCommandsPrimitive({
+    ...options,
+    projectConfigStore: createTestProjectConfigStore(),
+  });
+}
+
+function deleteRamblaWorktree(
+  options: Omit<DeleteRamblaWorktreeOptions, "projectConfigStore"> & {
+    projectConfigStore?: DeleteRamblaWorktreeOptions["projectConfigStore"];
+  },
+) {
+  return deleteRamblaWorktreePrimitive({
+    ...options,
+    projectConfigStore: options.projectConfigStore ?? createTestProjectConfigStore(),
+  });
+}
 
 interface LegacyCreateWorktreeTestOptions {
   branchName: string;
@@ -58,7 +95,12 @@ function createLegacyWorktreeForTest(
 // A remote that accepts connections and never answers, like a VPN-only host while off the VPN.
 async function startSilentRemote(): Promise<{ url: string; close: () => Promise<void> }> {
   const connections = new Set<Socket>();
-  const server = createServer((socket) => connections.add(socket));
+  const server = createServer((socket) => {
+    connections.add(socket);
+    socket.on("error", (error: NodeJS.ErrnoException) => {
+      if (error.code !== "ECONNRESET") throw error;
+    });
+  });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   return {
@@ -75,25 +117,54 @@ describe("rambla worktree manager", () => {
   let repoDir: string;
   let ramblaHome: string;
 
+  let templateRoot: string | null = null;
+  let templateRepoDir: string | null = null;
+
+  function getTemplateRepoDir(): string {
+    if (templateRepoDir) return templateRepoDir;
+    templateRoot = realpathSync(mkdtempSync(join(tmpdir(), "worktree-manager-template-")));
+    templateRepoDir = join(templateRoot, "test-repo");
+    mkdirSync(templateRepoDir, { recursive: true });
+    execFileSync("git", ["init", "-b", "main"], { cwd: templateRepoDir });
+    execFileSync("git", ["config", "user.email", "test@test.com"], { cwd: templateRepoDir });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: templateRepoDir });
+    execFileSync("git", ["config", "commit.gpgsign", "false"], { cwd: templateRepoDir });
+    execFileSync("git", ["config", "gc.auto", "0"], { cwd: templateRepoDir });
+    execFileSync("git", ["config", "maintenance.auto", "false"], { cwd: templateRepoDir });
+    writeFileSync(join(templateRepoDir, "file.txt"), "hello\n");
+    execFileSync("git", ["add", "."], { cwd: templateRepoDir });
+    execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-m", "initial"], {
+      cwd: templateRepoDir,
+    });
+    return templateRepoDir;
+  }
+
+  afterAll(async () => {
+    if (templateRoot) {
+      await rm(templateRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      templateRoot = null;
+      templateRepoDir = null;
+    }
+  });
+
   beforeEach(() => {
     tempDir = realpathSync(mkdtempSync(join(tmpdir(), "worktree-manager-test-")));
     repoDir = join(tempDir, "test-repo");
     ramblaHome = join(tempDir, "rambla-home");
-
-    mkdirSync(repoDir, { recursive: true });
-    execFileSync("git", ["init", "-b", "main"], { cwd: repoDir });
-    execFileSync("git", ["config", "user.email", "test@test.com"], { cwd: repoDir });
-    execFileSync("git", ["config", "user.name", "Test"], { cwd: repoDir });
-    writeFileSync(join(repoDir, "file.txt"), "hello\n");
-    execFileSync("git", ["add", "."], { cwd: repoDir });
-    execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-m", "initial"], {
-      cwd: repoDir,
-    });
+    cpSync(getTemplateRepoDir(), repoDir, { recursive: true });
   });
 
   afterEach(async () => {
     await rm(tempDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
+
+  function cloneBareRepository(): string {
+    const bareRepo = join(tempDir, "bare.git");
+    execFileSync("git", ["clone", "--bare", "-q", repoDir, bareRepo]);
+    // A bare clone does not copy the checkout's local config; its linked worktrees share this one.
+    execFileSync("git", ["--git-dir", bareRepo, "config", "core.autocrlf", "false"]);
+    return bareRepo;
+  }
 
   it.each([
     { existing: [], preferred: "main/patch-1", expected: "main-1/patch-1" },
@@ -171,13 +242,155 @@ describe("rambla worktree manager", () => {
     expect(existsSync(created.worktreePath)).toBe(true);
 
     const ownership = await isRamblaOwnedWorktreeCwd(created.worktreePath, { ramblaHome });
-    expect(ownership.allowed).toBe(true);
+    expect(ownership).toMatchObject({ allowed: true, worktreePath: created.worktreePath });
+    // Windows may report the same root through native 8.3 and JS long spellings.
+    const nativeWorktreePath = realpathSync.native(created.worktreePath);
+    await expect(
+      runWorktreeTeardownCommands({
+        worktreePath: created.worktreePath,
+        teardownCwd: nativeWorktreePath,
+      }),
+    ).resolves.toEqual([]);
     await expect(
       isRamblaOwnedWorktreeCwd(join(created.worktreePath, "packages", "app"), { ramblaHome }),
     ).resolves.toMatchObject({
       allowed: true,
       worktreePath: created.worktreePath,
     });
+  });
+
+  it("keeps only the tail of a failed setup command's multi-megabyte output", async () => {
+    const warnings = "npm warn tar TAR_ENTRY_ERROR\n".repeat(150_000);
+    const failure = "npm error code ENOSPC\nnpm error no space left on device\n";
+    const output = `${warnings}${failure}`;
+    writeFileSync(
+      join(repoDir, "fail.cjs"),
+      `const output = "npm warn tar TAR_ENTRY_ERROR\\n".repeat(150000) + ${JSON.stringify(failure)};
+process.stdout.write(output);
+process.stderr.write(output);
+process.exitCode = 1;`,
+    );
+    writeFileSync(
+      join(repoDir, "rambla.json"),
+      JSON.stringify({ worktree: { setup: "node fail.cjs" } }),
+    );
+
+    const error = await runWorktreeSetupCommands({
+      worktreePath: repoDir,
+      branchName: "main",
+      runtimeEnv: {
+        RAMBLA_SOURCE_CHECKOUT_PATH: repoDir,
+        RAMBLA_ROOT_PATH: repoDir,
+        RAMBLA_WORKTREE_PATH: repoDir,
+        RAMBLA_BRANCH_NAME: "main",
+        RAMBLA_WORKTREE_PORT: "12345",
+      },
+      onEvent: () => {},
+    }).catch((thrown: unknown) => thrown);
+
+    const limit = 64 * 1024;
+    const tail = `...<${output.length - limit} earlier characters omitted>...\n${output.slice(-limit)}`;
+    expect(error).toBeInstanceOf(WorktreeSetupError);
+    const setupError = error as WorktreeSetupError;
+    expect(setupError.message).toBe(`Worktree setup command failed: node fail.cjs\n${tail}`.trim());
+    expect(setupError.results).toEqual([
+      expect.objectContaining({ exitCode: 1, stdout: tail, stderr: tail }),
+    ]);
+  });
+
+  it("keeps only the tail of each teardown output stream", async () => {
+    const limit = 64 * 1024;
+    writeFileSync(
+      join(repoDir, "rambla.json"),
+      JSON.stringify({
+        worktree: {
+          teardown: `node -e "process.stdout.write('x'.repeat(${2 * limit}) + 'out'); process.stderr.write('y'.repeat(${2 * limit}) + 'err')"`,
+        },
+      }),
+    );
+
+    const [result] = await runWorktreeTeardownCommands({
+      worktreePath: repoDir,
+      repoRootPath: repoDir,
+      branchName: "main",
+    });
+
+    const marker = `...<${limit + 3} earlier characters omitted>...\n`;
+    expect(result).toMatchObject({
+      exitCode: 0,
+      stdout: `${marker}${"x".repeat(limit - 3)}out`,
+      stderr: `${marker}${"y".repeat(limit - 3)}err`,
+    });
+  });
+
+  it("stops teardown at its deadline while a plugin hook is pending, without starting the command", async () => {
+    writeFileSync(
+      join(repoDir, "rambla.json"),
+      JSON.stringify({
+        worktree: {
+          teardown: `node -e "require('fs').writeFileSync('ran.txt', 'ran')"`,
+          teardownTimeoutMs: 100,
+        },
+      }),
+    );
+    let hookDone!: () => void;
+    const hookSettled = new Promise<void>((resolve) => {
+      hookDone = resolve;
+    });
+
+    const startedAt = Date.now();
+    await expect(
+      runWorktreeTeardownCommands({
+        worktreePath: repoDir,
+        repoRootPath: repoDir,
+        branchName: "main",
+        prepareCommand: async ({ env }) => {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          hookDone();
+          return { env };
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: "WorktreeTeardownError",
+      message: `Worktree teardown command failed: node -e "require('fs').writeFileSync('ran.txt', 'ran')"\nTimed out after 0.1s`,
+      results: [],
+    });
+    expect(Date.now() - startedAt).toBeLessThan(900);
+    // The hook answering after the deadline does not start the command.
+    await hookSettled;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(existsSync(join(repoDir, "ran.txt"))).toBe(false);
+  });
+
+  it("keeps a deleted worktree separate from the Rambla worktree that holds its daemon home", async () => {
+    const outer = await createLegacyWorktreeForTest({
+      branchName: "outer-branch",
+      cwd: repoDir,
+      baseBranch: "main",
+      worktreeSlug: "outer",
+      ramblaHome,
+    });
+    const nestedRamblaHome = join(outer.worktreePath, ".dev-home");
+    const inner = await createLegacyWorktreeForTest({
+      branchName: "inner-branch",
+      cwd: repoDir,
+      baseBranch: "main",
+      worktreeSlug: "inner",
+      ramblaHome: nestedRamblaHome,
+    });
+    rmSync(inner.worktreePath, { recursive: true, force: true });
+    execFileSync("git", ["worktree", "prune"], { cwd: repoDir });
+
+    await expect(
+      isRamblaOwnedWorktreeCwd(inner.worktreePath, { ramblaHome: nestedRamblaHome }),
+    ).resolves.toMatchObject({ allowed: true, worktreePath: inner.worktreePath });
+
+    await deleteRamblaWorktree({
+      cwd: repoDir,
+      worktreePath: inner.worktreePath,
+      ramblaHome: nestedRamblaHome,
+    });
+    expect(existsSync(join(outer.worktreePath, "file.txt"))).toBe(true);
   });
 
   it("rejects paths that are not under the rambla worktrees root", async () => {
@@ -269,6 +482,94 @@ describe("rambla worktree manager", () => {
     });
   });
 
+  it("creates and removes a worktree from a bare repository with no linked checkouts", async () => {
+    const bareRepo = cloneBareRepository();
+
+    const created = await createLegacyWorktreeForTest({
+      branchName: "from-bare",
+      cwd: bareRepo,
+      baseBranch: "main",
+      worktreeSlug: "from-bare",
+      ramblaHome,
+    });
+    expect(readFileSync(join(created.worktreePath, "file.txt"), "utf8")).toBe("hello\n");
+
+    await deleteRamblaWorktree({ cwd: bareRepo, worktreePath: created.worktreePath, ramblaHome });
+    expect(existsSync(created.worktreePath)).toBe(false);
+    expect(
+      execFileSync("git", ["--git-dir", bareRepo, "worktree", "list", "--porcelain"], {
+        encoding: "utf8",
+      }),
+    ).not.toContain(created.worktreePath);
+  });
+
+  it("lists the worktrees of a bare repository that only Rambla checkouts use", async () => {
+    const bareRepo = cloneBareRepository();
+    const created = await createLegacyWorktreeForTest({
+      branchName: "listed",
+      cwd: bareRepo,
+      baseBranch: "main",
+      worktreeSlug: "listed",
+      ramblaHome,
+    });
+
+    const worktrees = await listRamblaWorktrees({ cwd: bareRepo, ramblaHome });
+
+    expect(worktrees.map((entry) => [entry.path, entry.branchName])).toEqual([
+      [realpathSync.native(created.worktreePath), "listed"],
+    ]);
+  });
+
+  it.each([false, true])(
+    "archives a worktree with an initialized submodule (dirty: %s)",
+    async (dirty) => {
+      const submoduleRepo = join(tempDir, "submodule-source");
+      execFileSync("git", ["clone", "--local", repoDir, submoduleRepo], {
+        stdio: "pipe",
+      });
+      execFileSync(
+        "git",
+        ["-c", "protocol.file.allow=always", "submodule", "add", submoduleRepo, "submodule"],
+        {
+          cwd: repoDir,
+          stdio: "pipe",
+        },
+      );
+      execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-m", "Add submodule"], {
+        cwd: repoDir,
+        stdio: "pipe",
+      });
+      const { worktreePath } = await createLegacyWorktreeForTest({
+        branchName: "with-submodule",
+        cwd: repoDir,
+        baseBranch: "main",
+        worktreeSlug: "with-submodule",
+        ramblaHome,
+      });
+      execFileSync("git", ["-c", "protocol.file.allow=always", "submodule", "update", "--init"], {
+        cwd: worktreePath,
+        stdio: "pipe",
+      });
+
+      const remove = () =>
+        deleteRamblaWorktree({
+          cwd: repoDir,
+          worktreePath,
+          ramblaHome,
+          force: false,
+        });
+      if (dirty) {
+        const untracked = join(worktreePath, "submodule", "keep.txt");
+        writeFileSync(untracked, "keep");
+        await expect(remove()).rejects.toThrow("The worktree has uncommitted changes.");
+        expect(readFileSync(untracked, "utf8")).toBe("keep");
+      } else {
+        await remove();
+        expect(existsSync(worktreePath)).toBe(false);
+      }
+    },
+  );
+
   it("deletes a worktree whose .git admin dir has already been removed", async () => {
     const created = await createLegacyWorktreeForTest({
       branchName: "orphan-delete-branch",
@@ -290,6 +591,45 @@ describe("rambla worktree manager", () => {
       ramblaHome,
     });
 
+    expect(existsSync(created.worktreePath)).toBe(false);
+  });
+
+  it("does not read a parent repository's HEAD when the worktree has no .git", async () => {
+    const directory = join(repoDir, "missing-worktree");
+    mkdirSync(directory);
+    await expect(readWorktreeHead(directory)).resolves.toBeNull();
+  });
+
+  it("keeps a worktree when writing its retention ref fails", async () => {
+    const created = await createLegacyWorktreeForTest({
+      branchName: "ref-write-failure",
+      cwd: repoDir,
+      baseBranch: "main",
+      worktreeSlug: "ref-write-failure",
+      ramblaHome,
+    });
+    mkdirSync(join(repoDir, ".git", "refs", "rambla"), { recursive: true });
+    writeFileSync(join(repoDir, ".git", "refs", "rambla", "kept-commits"), "blocked\n");
+
+    await expect(
+      deleteRamblaWorktree({ cwd: repoDir, worktreePath: created.worktreePath, ramblaHome }),
+    ).rejects.toThrow();
+    expect(existsSync(created.worktreePath)).toBe(true);
+  });
+
+  it("deletes a worktree when Git reports its source through native and long path spellings", async () => {
+    const created = await createLegacyWorktreeForTest({
+      branchName: "identity-delete",
+      cwd: repoDir,
+      baseBranch: "main",
+      worktreeSlug: "identity-delete",
+      ramblaHome,
+    });
+    await deleteRamblaWorktree({
+      cwd: realpathSync.native(repoDir),
+      worktreePath: created.worktreePath,
+      ramblaHome,
+    });
     expect(existsSync(created.worktreePath)).toBe(false);
   });
 

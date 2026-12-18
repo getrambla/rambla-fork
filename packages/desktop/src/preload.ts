@@ -1,5 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type { BrowserKeyboardPolicy } from "./features/browser-keyboard/index.js";
+import type { HostTransportSpec } from "@getrambla/protocol/host-target";
+import type { RamblaInternalLinkTarget } from "@getrambla/protocol/internal-link";
+import type { BrowserProxyStatusSnapshot } from "./features/browser-proxy/index.js";
 import type { DesktopWindowChromeMode } from "./window/chrome.js";
 
 // This preload runs in Electron's sandbox and is tsc-compiled (not bundled), so it MUST
@@ -11,6 +14,10 @@ import type { DesktopWindowChromeMode } from "./window/chrome.js";
 const RAMBLA_BROWSER_PROFILE_PARTITION = "persist:rambla-browser";
 
 type EventHandler = (payload: unknown) => void;
+
+function readArgValue(prefix: string): string | undefined {
+  return process.argv.find((argument) => argument.startsWith(prefix))?.slice(prefix.length);
+}
 
 function readWindowChromeMode(): DesktopWindowChromeMode {
   const prefix = "--rambla-window-chrome-mode=";
@@ -24,24 +31,29 @@ function readWindowChromeMode(): DesktopWindowChromeMode {
 }
 
 interface AttachedBrowserRegistration {
+  partition: string;
   browserId: string;
+  serverId: string;
   workspaceId: string;
   webContentsId: number;
 }
 
 contextBridge.exposeInMainWorld("ramblaDesktop", {
   platform: process.platform,
+  deviceName: readArgValue("--rambla-device-name="),
+  osVersion: readArgValue("--rambla-os-version="),
   windowChromeMode: readWindowChromeMode(),
+  browserHostLabel: readArgValue("--rambla-browser-host-label="),
+  browserHostInstanceId: readArgValue("--rambla-browser-host-instance-id="),
   invoke: (command: string, args?: Record<string, unknown>) =>
     ipcRenderer.invoke("rambla:invoke", command, args),
   getPendingOpenProject: () =>
     ipcRenderer.invoke("rambla:get-pending-open-project") as Promise<string | null>,
   agentNavigation: {
     ready: () =>
-      ipcRenderer.invoke("rambla:agent-navigation:ready") as Promise<{
-        serverId: string;
-        agentId: string;
-      } | null>,
+      ipcRenderer.invoke(
+        "rambla:agent-navigation:ready",
+      ) as Promise<RamblaInternalLinkTarget | null>,
   },
   events: {
     on: (event: string, handler: EventHandler): Promise<() => void> => {
@@ -93,9 +105,14 @@ contextBridge.exposeInMainWorld("ramblaDesktop", {
   },
   opener: {
     openUrl: (url: string) => ipcRenderer.invoke("rambla:opener:openUrl", url),
+    listAllowedProtocols: () =>
+      ipcRenderer.invoke("rambla:opener:listAllowedProtocols") as Promise<string[]>,
+    resetAllowedProtocols: () =>
+      ipcRenderer.invoke("rambla:opener:resetAllowedProtocols") as Promise<void>,
   },
   editor: {
-    listTargets: () => ipcRenderer.invoke("rambla:editor:listTargets"),
+    listTargets: (input?: { workspacePath?: string }) =>
+      ipcRenderer.invoke("rambla:editor:listTargets", input),
     openTarget: (input: {
       editorId: string;
       workspacePath: string;
@@ -103,6 +120,8 @@ contextBridge.exposeInMainWorld("ramblaDesktop", {
       line?: number;
       column?: number;
     }) => ipcRenderer.invoke("rambla:editor:openTarget", input),
+    openDefaultApp: (input: { path: string }) =>
+      ipcRenderer.invoke("rambla:editor:openDefaultApp", input),
   },
   webUtils: {
     getPathForFile: (file: File) => webUtils.getPathForFile(file),
@@ -117,19 +136,54 @@ contextBridge.exposeInMainWorld("ramblaDesktop", {
     setShortcutPolicy: (input: BrowserKeyboardPolicy) =>
       ipcRenderer.invoke("rambla:browser:set-shortcut-policy", input),
     profilePartition: RAMBLA_BROWSER_PROFILE_PARTITION,
+    listProfiles: () => ipcRenderer.invoke("rambla:browser:list-profiles"),
+    createProfile: (input: unknown) => ipcRenderer.invoke("rambla:browser:create-profile", input),
+    renameProfile: (input: unknown) => ipcRenderer.invoke("rambla:browser:rename-profile", input),
+    removeProfile: (input: unknown) => ipcRenderer.invoke("rambla:browser:remove-profile", input),
     registerAttachedBrowser: (input: AttachedBrowserRegistration) =>
       ipcRenderer.invoke("rambla:browser:register-attached", input),
     unregisterWorkspaceBrowser: (browserId: string) =>
       ipcRenderer.invoke("rambla:browser:unregister-workspace-browser", browserId),
-    setWorkspaceActiveBrowser: (input: { workspaceId: string; browserId: string | null }) =>
-      ipcRenderer.invoke("rambla:browser:set-workspace-active-browser", input),
+    setWorkspaceActiveBrowser: (input: {
+      serverId: string;
+      workspaceId: string;
+      browserId: string | null;
+    }) => ipcRenderer.invoke("rambla:browser:set-workspace-active-browser", input),
     focus: (browserId: string) => ipcRenderer.invoke("rambla:browser:focus", browserId),
     openDevTools: (browserId: string) =>
       ipcRenderer.invoke("rambla:browser:open-devtools", browserId),
-    clearProfile: (legacyBrowserIds: string[]) =>
-      ipcRenderer.invoke("rambla:browser:clear-profile", legacyBrowserIds),
-    executeAutomationCommand: (request: Record<string, unknown>) =>
-      ipcRenderer.invoke("rambla:browser:execute-automation-command", request),
+    clearProfile: (input?: {
+      slug?: string;
+      legacyBrowserIds?: string[];
+      hostServerIds?: string[];
+    }) => ipcRenderer.invoke("rambla:browser:clear-profile", input),
+    ensureHostProxy: (input: {
+      serverId: string;
+      target: HostTransportSpec;
+      profileSlug?: string;
+      forceReconnect?: boolean;
+    }) =>
+      ipcRenderer.invoke(
+        "rambla:browser-proxy:ensure-host",
+        input,
+      ) as Promise<BrowserProxyStatusSnapshot>,
+    updateHostProxyTarget: (input: { serverId: string; target: HostTransportSpec }) =>
+      ipcRenderer.invoke("rambla:browser-proxy:update-target", input),
+    getHostProxyStatus: (serverId: string) =>
+      ipcRenderer.invoke(
+        "rambla:browser-proxy:get-status",
+        serverId,
+      ) as Promise<BrowserProxyStatusSnapshot | null>,
+    releaseHostProxy: (serverId: string) =>
+      ipcRenderer.invoke("rambla:browser-proxy:release-host", serverId),
+    deliverProxyTicket: (input: { requestId: string; ticket?: string; error?: string }) =>
+      ipcRenderer.invoke("rambla:browser-proxy:deliver-ticket", input),
+    executeAutomationCommand: (
+      request: Record<string, unknown>,
+      context: { serverId: string; uploadRoot: string | null },
+    ) => ipcRenderer.invoke("rambla:browser:execute-automation-command", request, context),
+    acknowledgeFocusGuard: (input: { token: string; composing: boolean }) =>
+      ipcRenderer.send("rambla:browser:focus-guard-ready", input),
     captureElement: (
       browserId: string,
       rect: { x: number; y: number; width: number; height: number },

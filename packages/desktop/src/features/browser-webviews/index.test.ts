@@ -1,14 +1,18 @@
 import { describe, expect, test } from "vitest";
-import { RAMBLA_BROWSER_PROFILE_PARTITION } from "../browser-profile.js";
+import { getBrowserPartition, RAMBLA_BROWSER_PROFILE_PARTITION } from "../browser-partition.js";
 import {
   getRamblaBrowserIdForWebContents,
-  getRamblaBrowserWorkspaceId,
+  getRamblaBrowserScope,
   isRamblaBrowserWebviewAttach,
   prepareRamblaBrowserWebContents,
   registerAttachedRamblaBrowser,
   unregisterRamblaBrowser,
   unregisterRamblaBrowserFromHost,
 } from "./index.js";
+
+function hostPartitionFor(serverId: string, profileSlug = "default"): string {
+  return getBrowserPartition({ kind: "host", serverId }, profileSlug);
+}
 
 class FakeRenderer {
   public constructor(public readonly id: number) {}
@@ -44,22 +48,165 @@ class FakeBrowserGuest {
 }
 
 describe("browser webview attachment", () => {
-  test("accepts only allowed URLs on the shared profile partition", () => {
+  test("accepts only allowed URLs on the shared profile or registered host proxy partitions", () => {
+    const hostPartition = hostPartitionFor("remote-host-a");
+    const unregisteredHostPartition = hostPartitionFor("remote-host-b");
+    const isAllowedHostPartition = (partition: string) => partition === hostPartition;
+
     expect(
       isRamblaBrowserWebviewAttach({
         src: "https://example.com",
         partition: RAMBLA_BROWSER_PROFILE_PARTITION,
+        isAllowedHostPartition,
       }),
     ).toBe(true);
     expect(
       isRamblaBrowserWebviewAttach({
-        src: "https://example.com",
-        partition: "persist:rambla-browser-tab-a",
+        src: "http://localhost:3000",
+        partition: hostPartition,
+        isAllowedHostPartition,
+      }),
+    ).toBe(true);
+    expect(
+      isRamblaBrowserWebviewAttach({
+        src: "http://localhost:3000",
+        partition: unregisteredHostPartition,
+        isAllowedHostPartition,
       }),
     ).toBe(false);
     expect(
-      isRamblaBrowserWebviewAttach({ src: "https://example.com", partition: "persist:foreign" }),
+      isRamblaBrowserWebviewAttach({
+        src: "https://example.com",
+        partition: "persist:rambla-browser-tab-a",
+        isAllowedHostPartition,
+      }),
     ).toBe(false);
+    expect(
+      isRamblaBrowserWebviewAttach({
+        src: "https://example.com",
+        partition: "persist:foreign",
+        isAllowedHostPartition,
+      }),
+    ).toBe(false);
+  });
+
+  test("registers a guest attached to an allowed host proxy session", () => {
+    const hostPartition = hostPartitionFor("remote-host-a");
+    const proxiedSession = {};
+    const renderer = new FakeRenderer(9);
+    const guest = new FakeBrowserGuest(901, renderer, proxiedSession);
+
+    const registered = registerAttachedRamblaBrowser({
+      browserId: "browser-proxied",
+      serverId: "remote-host-a",
+      workspaceId: "workspace-remote",
+      webContentsId: guest.id,
+      sender: renderer,
+      partition: hostPartition,
+      sessionFromPartition: (partition) => (partition === hostPartition ? proxiedSession : {}),
+      isAllowedHostSession: (session) => session === proxiedSession,
+      findWebContents: () => guest,
+    });
+
+    expect(registered).toBe(true);
+    expect(getRamblaBrowserIdForWebContents(guest)).toBe("browser-proxied");
+    expect(getRamblaBrowserScope("browser-proxied")).toEqual({
+      serverId: "remote-host-a",
+      workspaceId: "workspace-remote",
+    });
+    unregisterRamblaBrowser("browser-proxied");
+  });
+
+  test("rejects a host partition belonging to another serverId", () => {
+    const otherHostPartition = hostPartitionFor("remote-host-b");
+    const proxiedSession = {};
+    const renderer = new FakeRenderer(91);
+    const guest = new FakeBrowserGuest(911, renderer, proxiedSession);
+
+    const registered = registerAttachedRamblaBrowser({
+      browserId: "browser-mismatched-host",
+      serverId: "remote-host-a",
+      workspaceId: "workspace-remote",
+      webContentsId: guest.id,
+      sender: renderer,
+      partition: otherHostPartition,
+      sessionFromPartition: (partition) => (partition === otherHostPartition ? proxiedSession : {}),
+      isAllowedHostSession: (session) => session === proxiedSession,
+      findWebContents: () => guest,
+    });
+
+    expect(registered).toBe(false);
+    expect(getRamblaBrowserIdForWebContents(guest)).toBeNull();
+  });
+
+  test("admits a host-proxied named profile only once its session is bound to the host proxy", () => {
+    const boundWork = hostPartitionFor("remote-host-a", "work");
+    const unboundWork = hostPartitionFor("remote-host-b", "work");
+    const isAllowedHostPartition = (partition: string) => partition === boundWork;
+
+    expect(
+      isRamblaBrowserWebviewAttach({
+        src: "http://localhost:3000",
+        partition: boundWork,
+        isAllowedHostPartition,
+      }),
+    ).toBe(true);
+    expect(
+      isRamblaBrowserWebviewAttach({
+        src: "http://localhost:3000",
+        partition: unboundWork,
+        isAllowedHostPartition,
+      }),
+    ).toBe(false);
+    expect(
+      isRamblaBrowserWebviewAttach({ src: "http://localhost:3000", partition: boundWork }),
+    ).toBe(false);
+  });
+
+  test("registers a guest on a host-proxied named profile only when its session is proxied", () => {
+    const workPartition = hostPartitionFor("remote-host-a", "work");
+    const proxiedSession = {};
+    const renderer = new FakeRenderer(10);
+    const guest = new FakeBrowserGuest(1001, renderer, proxiedSession);
+    const register = (isAllowedHostSession: (session: object) => boolean) =>
+      registerAttachedRamblaBrowser({
+        browserId: "browser-proxied-work",
+        serverId: "remote-host-a",
+        workspaceId: "workspace-remote",
+        webContentsId: guest.id,
+        sender: renderer,
+        partition: workPartition,
+        sessionFromPartition: (partition) => (partition === workPartition ? proxiedSession : {}),
+        isAllowedHostSession,
+        findWebContents: () => guest,
+      });
+
+    expect(register(() => false)).toBe(false);
+    expect(register((session) => session === proxiedSession)).toBe(true);
+    expect(getRamblaBrowserIdForWebContents(guest)).toBe("browser-proxied-work");
+    unregisterRamblaBrowser("browser-proxied-work");
+  });
+
+  test("admits only complete lowercase named profile partitions on allowed URLs", () => {
+    const valid = "persist:rambla-profile-work";
+    for (const partition of [valid, `persist:rambla-profile-${"a".repeat(48)}`]) {
+      expect(isRamblaBrowserWebviewAttach({ src: "about:blank", partition })).toBe(true);
+    }
+    expect(isRamblaBrowserWebviewAttach({ src: "file:///tmp/local", partition: valid })).toBe(
+      false,
+    );
+    for (const partition of [
+      undefined,
+      "persist:rambla-profile-default",
+      `persist:rambla-profile-${"a".repeat(49)}`,
+      "persist:rambla-profile-Work",
+      `${valid}-`,
+      `${valid}\n`,
+      "persist:rambla-profile-a--b",
+      "persist:rambla-shared-work",
+    ]) {
+      expect(isRamblaBrowserWebviewAttach({ src: "https://example.com", partition })).toBe(false);
+    }
   });
 
   test("binds explicit browser identity to the renderer that hosts the guest", () => {
@@ -69,16 +216,21 @@ describe("browser webview attachment", () => {
 
     const registered = registerAttachedRamblaBrowser({
       browserId: "browser-a",
+      serverId: "local-host",
       workspaceId: "workspace-a",
       webContentsId: guest.id,
       sender: renderer,
-      profileSession,
+      partition: RAMBLA_BROWSER_PROFILE_PARTITION,
+      sessionFromPartition: () => profileSession,
       findWebContents: () => guest,
     });
 
     expect(registered).toBe(true);
     expect(getRamblaBrowserIdForWebContents(guest)).toBe("browser-a");
-    expect(getRamblaBrowserWorkspaceId("browser-a")).toBe("workspace-a");
+    expect(getRamblaBrowserScope("browser-a")).toEqual({
+      serverId: "local-host",
+      workspaceId: "workspace-a",
+    });
     unregisterRamblaBrowser("browser-a");
   });
 
@@ -90,10 +242,12 @@ describe("browser webview attachment", () => {
 
     const registered = registerAttachedRamblaBrowser({
       browserId: "browser-rejected-owner",
+      serverId: "local-host",
       workspaceId: "workspace-a",
       webContentsId: guest.id,
       sender: claimant,
-      profileSession,
+      partition: RAMBLA_BROWSER_PROFILE_PARTITION,
+      sessionFromPartition: () => profileSession,
       findWebContents: () => guest,
     });
 
@@ -101,17 +255,19 @@ describe("browser webview attachment", () => {
     expect(getRamblaBrowserIdForWebContents(guest)).toBeNull();
   });
 
-  test("rejects a guest outside the shared profile", () => {
+  test("rejects a guest whose session differs from its claimed scoped partition", () => {
     const profileSession = {};
     const renderer = new FakeRenderer(1);
     const guest = new FakeBrowserGuest(301, renderer, {});
 
     const registered = registerAttachedRamblaBrowser({
       browserId: "browser-rejected-profile",
+      serverId: "local-host",
       workspaceId: "workspace-a",
       webContentsId: guest.id,
       sender: renderer,
-      profileSession,
+      partition: "persist:rambla-profile-work",
+      sessionFromPartition: () => profileSession,
       findWebContents: () => guest,
     });
 
@@ -132,18 +288,22 @@ describe("browser webview attachment", () => {
 
     registerAttachedRamblaBrowser({
       browserId: "browser-second",
+      serverId: "local-host",
       workspaceId: "workspace-second",
       webContentsId: secondGuest.id,
       sender: secondRenderer,
-      profileSession,
+      partition: RAMBLA_BROWSER_PROFILE_PARTITION,
+      sessionFromPartition: () => profileSession,
       findWebContents: (id) => guests.get(id) ?? null,
     });
     registerAttachedRamblaBrowser({
       browserId: "browser-first",
+      serverId: "local-host",
       workspaceId: "workspace-first",
       webContentsId: firstGuest.id,
       sender: firstRenderer,
-      profileSession,
+      partition: RAMBLA_BROWSER_PROFILE_PARTITION,
+      sessionFromPartition: () => profileSession,
       findWebContents: (id) => guests.get(id) ?? null,
     });
 
@@ -166,10 +326,12 @@ describe("browser webview attachment", () => {
     ] as const) {
       registerAttachedRamblaBrowser({
         browserId: "browser-shared-hosts",
+        serverId: "local-host",
         workspaceId: "workspace-shared",
         webContentsId: guest.id,
         sender: renderer,
-        profileSession,
+        partition: RAMBLA_BROWSER_PROFILE_PARTITION,
+        sessionFromPartition: () => profileSession,
         findWebContents: () => guest,
       });
     }
@@ -178,7 +340,10 @@ describe("browser webview attachment", () => {
 
     expect(getRamblaBrowserIdForWebContents(firstGuest)).toBeNull();
     expect(getRamblaBrowserIdForWebContents(secondGuest)).toBe("browser-shared-hosts");
-    expect(getRamblaBrowserWorkspaceId("browser-shared-hosts")).toBe("workspace-shared");
+    expect(getRamblaBrowserScope("browser-shared-hosts")).toEqual({
+      serverId: "local-host",
+      workspaceId: "workspace-shared",
+    });
     unregisterRamblaBrowser("browser-shared-hosts");
   });
 
@@ -189,10 +354,12 @@ describe("browser webview attachment", () => {
     prepareRamblaBrowserWebContents(guest);
     registerAttachedRamblaBrowser({
       browserId: "browser-cleanup",
+      serverId: "local-host",
       workspaceId: "workspace-cleanup",
       webContentsId: guest.id,
       sender: renderer,
-      profileSession,
+      partition: RAMBLA_BROWSER_PROFILE_PARTITION,
+      sessionFromPartition: () => profileSession,
       findWebContents: () => guest,
     });
 

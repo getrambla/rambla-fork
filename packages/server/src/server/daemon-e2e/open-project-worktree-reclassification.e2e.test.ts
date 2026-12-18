@@ -58,7 +58,9 @@ test("openProject preserves a worktree's exact-root project without rehoming it"
 
     const ramblaHome = path.join(ramblaHomeRoot, ".rambla");
     const projectsPath = path.join(ramblaHome, "projects", "projects.json");
+    // Seeded as the previous registry file; the daemon migrates it and then only writes v2.
     const workspacesPath = path.join(ramblaHome, "projects", "workspaces.json");
+    const persistedWorkspacesPath = path.join(ramblaHome, "projects", "workspaces.v2.json");
     const timestamp = "2026-04-24T09:46:43.146Z";
 
     await mkdir(path.dirname(projectsPath), { recursive: true });
@@ -110,7 +112,8 @@ test("openProject preserves a worktree's exact-root project without rehoming it"
 
     const response = await client.openProject(worktreeRoot);
     const persistedProjects = await readRegistry<PersistedProjectRecord>(projectsPath);
-    const persistedWorkspaces = await readRegistry<PersistedWorkspaceRecord>(workspacesPath);
+    const persistedWorkspaces =
+      await readRegistry<PersistedWorkspaceRecord>(persistedWorkspacesPath);
 
     expect(response.error).toBeNull();
     expect(response.workspace?.projectId).toBe(worktreeRoot);

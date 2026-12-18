@@ -1,6 +1,6 @@
 {
   "id": "lifecycle-actions",
   "requirements": {
-    "rambla": ">=0.8.0"
+    "rambla": ">=0.14.0-beta.1"
   }
 }

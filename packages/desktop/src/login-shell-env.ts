@@ -7,6 +7,7 @@ import { spawnSync as defaultSpawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { userInfo as defaultUserInfo } from "node:os";
 import { basename } from "node:path";
+import { stripLinuxDesktopRuntimeEnv } from "@getrambla/server/process";
 import defaultLog from "electron-log/main";
 
 const DEFAULT_RESOLVE_TIMEOUT_MS = 30_000;
@@ -409,6 +410,7 @@ function resolveShellEnv({ deps, timeoutMs }: ResolveShellEnvInput): ResolvedShe
   delete shellEnv.RAMBLA_NODE_ENV;
   delete shellEnv.RAMBLA_DESKTOP_MANAGED;
   delete shellEnv.RAMBLA_SUPERVISED;
+  stripLinuxDesktopRuntimeEnv(shellEnv, { platform: deps.platform });
 
   deps.logger.info("[login-shell-env] start", {
     shell,

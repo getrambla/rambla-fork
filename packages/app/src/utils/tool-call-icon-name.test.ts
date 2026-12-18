@@ -54,13 +54,23 @@ describe("resolveToolCallIconName", () => {
     expect(icon).toBe("wrench");
   });
 
-  it("uses the Rambla icon for agent messages despite the legacy bot detail icon", () => {
-    const icon = resolveToolCallIconName(
-      "agent_message",
-      { type: "plain_text", text: "Done.", icon: "bot" },
-      { event: "finished", sender: { id: "agt_1" }, text: "Done." },
-    );
+  it("uses the plain-text icon a daemon notification names", () => {
+    expect(
+      resolveToolCallIconName("agent_finished", { type: "plain_text", text: "Done.", icon: "bot" }),
+    ).toBe("bot");
+  });
+});
 
-    expect(icon).toBe("rambla");
+describe("resolveToolCallIconName with an MCP identity", () => {
+  it("shows the Rambla icon for a Rambla tool however the provider spells it", () => {
+    const mcp = { server: "rambla", tool: "create_agent" };
+
+    expect(resolveToolCallIconName("rambla_create_agent", undefined, mcp)).toBe("rambla");
+  });
+
+  it("trusts the identity over a name that only looks like a Rambla tool", () => {
+    const mcp = { server: "docs", tool: "rambla__search" };
+
+    expect(resolveToolCallIconName("mcp__rambla__search", undefined, mcp)).toBe("wrench");
   });
 });

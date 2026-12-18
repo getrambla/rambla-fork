@@ -10,7 +10,7 @@ category: Schedules
 
 `rambla schedule` creates and manages new-agent [schedules](/docs/schedules) from your terminal, useful for headless boxes and scripts. Every run starts a fresh agent.
 
-Run workspaces are archived when each run ends by default. The CLI has no **Archive on finish** flag; [change the option in the app](/docs/schedules#keep-run-workspaces) to keep subsequent run workspaces active.
+Run workspaces are archived when each run ends by default. Pass `--no-archive-on-finish` to `rambla schedule create` or `rambla schedule update` to [keep subsequent run workspaces](/docs/schedules#keep-run-workspaces) active; it is the **Archive on finish** option in the app.
 
 ## Create
 
@@ -96,6 +96,7 @@ rambla schedule pause <id>
 rambla schedule resume <id>
 rambla schedule run-once <id>
 rambla schedule update <id> --every 10m --max-runs 6
+rambla schedule update <id> --no-archive-on-finish
 rambla schedule delete <id>
 ```
 

@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1
 
-ARG NODE_IMAGE=node:22-bookworm-slim
-FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS source-pack
+ARG NODE_IMAGE=node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+# Build the workspace packages once, on the build host. The output is plain JS and is
+# the same for every target architecture.
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
 
 ARG RAMBLA_VERSION
 
@@ -18,14 +20,40 @@ RUN set -eux; \
     npm ci
 
 RUN set -eux; \
-    mkdir -p /tmp/rambla-packs; \
-    npm pack --workspace=@getrambla/highlight --pack-destination /tmp/rambla-packs; \
-    npm pack --workspace=@getrambla/relay --pack-destination /tmp/rambla-packs; \
-    npm pack --workspace=@getrambla/protocol --pack-destination /tmp/rambla-packs; \
-    npm pack --workspace=@getrambla/client --pack-destination /tmp/rambla-packs; \
-    npm pack --workspace=@getrambla/plugin --pack-destination /tmp/rambla-packs; \
-    npm pack --workspace=@getrambla/server --pack-destination /tmp/rambla-packs; \
-    npm pack --workspace=@getrambla/cli --pack-destination /tmp/rambla-packs
+    npm run build:server; \
+    npm run build:daemon-web-ui
+
+# Assemble the daemon's runtime closure on the target platform, from the root
+# package-lock.json, root overrides and root patches/, the way the Nix package does.
+# Only the daemon workspaces are installed, so native packages (node-pty, the sherpa
+# speech runtime) resolve for the architecture the image runs on.
+FROM ${NODE_IMAGE} AS closure
+
+ENV ONNXRUNTIME_NODE_INSTALL=skip
+
+WORKDIR /tmp/rambla-src
+COPY . .
+
+RUN set -eux; \
+    npm ci --ignore-scripts --include-workspace-root \
+      --workspace=@getrambla/server \
+      --workspace=@getrambla/cli; \
+    PATH="$PWD/node_modules/.bin:$PATH" node scripts/postinstall-patches.mjs
+
+COPY --from=build /tmp/rambla-src/packages/highlight/dist packages/highlight/dist
+COPY --from=build /tmp/rambla-src/packages/relay/dist packages/relay/dist
+COPY --from=build /tmp/rambla-src/packages/protocol/dist packages/protocol/dist
+COPY --from=build /tmp/rambla-src/packages/client/dist packages/client/dist
+COPY --from=build /tmp/rambla-src/packages/plugin/dist packages/plugin/dist
+COPY --from=build /tmp/rambla-src/packages/server/dist packages/server/dist
+COPY --from=build /tmp/rambla-src/packages/cli/dist packages/cli/dist
+
+RUN set -eux; \
+    mkdir -p /opt/rambla; \
+    node scripts/trace-daemon.mjs > daemon-files.txt; \
+    grep -v '^$' daemon-files.txt | tar --no-recursion -T - -cf - | tar -xf - -C /opt/rambla; \
+    cp package.json /opt/rambla/; \
+    cp -r packages/server/dist/server/web-ui /opt/rambla/packages/server/dist/server/
 
 FROM ${NODE_IMAGE}
 
@@ -57,15 +85,14 @@ RUN set -eux; \
       tini; \
     rm -rf /var/lib/apt/lists/*
 
-COPY --from=source-pack /tmp/rambla-packs /tmp/rambla-packs
+COPY --from=closure /opt/rambla /opt/rambla
 RUN set -eux; \
-	npm install -g /tmp/rambla-packs/*.tgz; \
-    rm -rf /tmp/rambla-packs; \
-    npm cache clean --force; \
-    server_entry="$(npm root -g)/@getrambla/server/dist/scripts/supervisor-entrypoint.js"; \
+    ln -s /opt/rambla/packages/cli/bin/rambla /usr/local/bin/rambla; \
+    server_entry=/opt/rambla/packages/server/dist/scripts/supervisor-entrypoint.js; \
     test -f "$server_entry"; \
     printf '%s\n' "$server_entry" > /etc/rambla-server-entry; \
-    node --check "$server_entry"
+    node --check "$server_entry"; \
+    rambla --version
 
 RUN set -eux; \
     existing_group="$(getent group 1000 | cut -d: -f1 || true)"; \
