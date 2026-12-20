@@ -973,7 +973,7 @@ test("wakes the owner once for an edited summary and preserves revisions across 
     expect(h.turns).toEqual([]);
     h.idle("owner");
     await vi.advanceTimersByTimeAsync(2_000);
-    expect(h.turns).toHaveLength(1);
+    await vi.waitFor(() => expect(h.turns).toHaveLength(1));
     expect(h.turns[0]).toMatchObject({ recipientId: "owner" });
     expect(h.turns[0]!.prompt).toContain(`Updated comment: ${comment.url}`);
     expect(h.turns[0]!.prompt.match(/Updated comment:/g)).toHaveLength(1);
@@ -991,7 +991,7 @@ test("wakes the owner once for an edited summary and preserves revisions across 
       activity: [{ ...edited, updatedAt: "2026-11-27T12:00:00Z" }],
     });
     await vi.advanceTimersByTimeAsync(32_000);
-    expect(h.turns).toHaveLength(1);
+    await vi.waitFor(() => expect(h.turns).toHaveLength(1));
     expect(h.turns[0]!.prompt).toContain(`Updated comment: ${comment.url}`);
   } finally {
     await h.close();
@@ -1205,7 +1205,7 @@ test("wakes once when remaining pending checks settle with prior failures and su
       ],
     });
     await vi.advanceTimersByTimeAsync(32_000);
-    expect(h.turns).toHaveLength(1);
+    await vi.waitFor(() => expect(h.turns).toHaveLength(1));
     expect(h.turns[0]!.prompt).toContain('Check failed on aaa: "lint"');
 
     // Remaining pending check passes -> 0 pending left, overall still failed -> settled wakeup.
@@ -1218,7 +1218,7 @@ test("wakes once when remaining pending checks settle with prior failures and su
       ],
     });
     await vi.advanceTimersByTimeAsync(32_000);
-    expect(h.turns).toHaveLength(2);
+    await vi.waitFor(() => expect(h.turns).toHaveLength(2));
     expect(h.turns[1]).toEqual({
       recipientId: "agent-1",
       prompt: expect.stringContaining("Checks settled with failures on aaa."),
@@ -1248,7 +1248,7 @@ test("wakes once when remaining pending checks settle with prior failures and su
       ],
     });
     await vi.advanceTimersByTimeAsync(32_000);
-    expect(h.turns).toHaveLength(3);
+    await vi.waitFor(() => expect(h.turns).toHaveLength(3));
     expect(h.turns[2]!.prompt).toContain('Check failed on aaa: "unit"');
 
     await gitlabObserver.snapshot({
@@ -1261,7 +1261,7 @@ test("wakes once when remaining pending checks settle with prior failures and su
       activity: [{ id: "comment:50", kind: "comment", url: `${gitlabUrl}#note_50` }],
     });
     await vi.advanceTimersByTimeAsync(32_000);
-    expect(h.turns).toHaveLength(4);
+    await vi.waitFor(() => expect(h.turns).toHaveLength(4));
     expect(h.turns[3]!.prompt).toContain("Checks settled with failures on aaa.");
     expect(h.turns[3]!.prompt).toContain(`${gitlabUrl}#note_50`);
   } finally {

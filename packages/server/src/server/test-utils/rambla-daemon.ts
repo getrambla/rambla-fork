@@ -18,6 +18,9 @@ import type { AgentProfile } from "@getrambla/protocol/messages";
 import type { TailscaleNetwork } from "../listeners.js";
 
 interface TestRamblaDaemonOptions {
+  authenticationOptions?: NonNullable<
+    Parameters<typeof createRamblaDaemon>[2]
+  >["authenticationOptions"];
   daemonVersion?: string;
   desktopManaged?: boolean;
   downloadTokenTtlMs?: number;
@@ -119,6 +122,7 @@ export async function createTestRamblaDaemon(
     const logger = options.logger ?? pino({ level: "silent" });
     const daemon = await createRamblaDaemon(config, logger, {
       getTailscaleNetwork: options.getTailscaleNetwork,
+      authenticationOptions: options.authenticationOptions,
       builtinPlugins: options.builtinPlugins ?? new BuiltinPluginLoader(undefined, []),
       lazyTerminalWorker: options.lazyTerminalWorker ?? true,
       startOwnerListener: options.startOwnerListener,

@@ -11,20 +11,14 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { EventEmitter, once } from "node:events";
 import { resolveDaemonVersion } from "../daemon-version.js";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { z } from "zod";
+import { createTempDir } from "../../test-utils/temp-dir.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { createTestRamblaDaemon } from "../test-utils/rambla-daemon.js";
 import { createTestAgentClient, createTestAgentClients } from "../test-utils/fake-agent-client.js";
-
-const roots: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
 
 test.each(["React Native", "native"])(
   "provider readiness works with %s AbortController",
@@ -80,9 +74,8 @@ test.each(["React Native", "native"])(
 );
 
 test("plugin handlers create workspaces and agents through their Rambla API", async () => {
-  const pluginDirectory = await mkdtemp(path.join(tmpdir(), "rambla-api-plugin-"));
-  const workspaceDirectory = await mkdtemp(path.join(tmpdir(), "rambla-api-workspace-"));
-  roots.push(pluginDirectory, workspaceDirectory);
+  const pluginDirectory = await createTempDir("rambla-api-plugin-");
+  const workspaceDirectory = await createTempDir("rambla-api-workspace-");
   await writeFile(
     path.join(pluginDirectory, "rambla-plugin.json"),
     JSON.stringify({
@@ -258,8 +251,7 @@ export default function contribute(server: PluginServerContext) {
 }, 60_000);
 
 test("password-protected config reload preserves startup auth and session construction does not read config", async () => {
-  const home = await mkdtemp(path.join(tmpdir(), "rambla-protected-config-reload-"));
-  roots.push(home);
+  const home = await createTempDir("rambla-protected-config-reload-");
   const password = "synthetic-audit-password";
   const config = loadConfig(home, {
     env: { RAMBLA_PASSWORD: password, RAMBLA_RELAY_ENABLED: "0" },
@@ -308,10 +300,9 @@ test("password-protected config reload preserves startup auth and session constr
 }, 60_000);
 
 test("daemon config reload enables and disables configured plugins without restarting", async () => {
-  const pluginDirectory = await mkdtemp(path.join(tmpdir(), "rambla-reload-plugin-"));
-  const ramblaHomeRoot = await mkdtemp(path.join(tmpdir(), "rambla-reload-home-"));
+  const pluginDirectory = await createTempDir("rambla-reload-plugin-");
+  const ramblaHomeRoot = await createTempDir("rambla-reload-home-");
   const ramblaHome = path.join(ramblaHomeRoot, ".rambla");
-  roots.push(pluginDirectory, ramblaHomeRoot);
   await writeFile(
     path.join(pluginDirectory, "rambla-plugin.json"),
     JSON.stringify({
@@ -421,9 +412,8 @@ async function readReconnectingPluginState(client: DaemonClient) {
 }
 
 test("plugin host APIs and observations recover after repeated daemon-side socket closes", async () => {
-  const pluginDirectory = await mkdtemp(path.join(tmpdir(), "rambla-reconnecting-plugin-"));
-  const workspaceDirectory = await mkdtemp(path.join(tmpdir(), "rambla-reconnecting-workspace-"));
-  roots.push(pluginDirectory, workspaceDirectory);
+  const pluginDirectory = await createTempDir("rambla-reconnecting-plugin-");
+  const workspaceDirectory = await createTempDir("rambla-reconnecting-workspace-");
   await writeFile(
     path.join(pluginDirectory, "rambla-plugin.json"),
     JSON.stringify({ id: "reconnecting", requirements: { rambla: ">=0.8.0" } }),
@@ -576,8 +566,7 @@ export default function contribute(server: PluginServerContext) {
 }, 60_000);
 
 test("keeps reload and enable responsive while compiling a real plugin", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "rambla-responsive-plugin-"));
-  roots.push(directory);
+  const directory = await createTempDir("rambla-responsive-plugin-");
   const { stdout, stderr } = await promisify(execFile)(
     process.execPath,
     [

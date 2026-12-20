@@ -1,0 +1,1 @@
+{ "id": "authentication-fixture", "requirements": { "rambla": ">=0.11.1" } }

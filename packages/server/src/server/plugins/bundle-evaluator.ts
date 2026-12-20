@@ -1,3 +1,4 @@
+import * as pluginAuthenticationRuntime from "@getrambla/plugin/server/authentication";
 import { createRequire } from "node:module";
 import * as pluginSharedRuntime from "@getrambla/plugin";
 import * as pluginProviderRuntime from "@getrambla/plugin/server/provider";
@@ -18,6 +19,7 @@ function runtimeRequire(name: string): unknown {
   if (name === "@getrambla/plugin/server") return pluginServerRuntime;
   if (name === "@getrambla/plugin/server/provider") return pluginProviderRuntime;
   if (name === "@getrambla/plugin/server/acp") return pluginAcpRuntime;
+  if (name === "@getrambla/plugin/server/authentication") return pluginAuthenticationRuntime;
   if (name === "@getrambla/plugin/server/usage") return pluginUsageRuntime;
   if (name === "zod") return zod;
   if (name === "@getrambla/plugin/client/host")

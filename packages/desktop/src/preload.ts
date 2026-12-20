@@ -131,6 +131,8 @@ contextBridge.exposeInMainWorld("ramblaDesktop", {
       ipcRenderer.invoke("rambla:menu:showContextMenu", input),
     setCapturingShortcut: (capturing: boolean) =>
       ipcRenderer.invoke("rambla:menu:set-capturing-shortcut", capturing),
+    reportEditCommand: (requestId: string, handled: boolean) =>
+      ipcRenderer.invoke("rambla:menu:edit-command-handled", { requestId, handled }),
   },
   browser: {
     setShortcutPolicy: (input: BrowserKeyboardPolicy) =>

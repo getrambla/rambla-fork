@@ -180,6 +180,7 @@ interface Snapshot {
 }
 
 interface WatchedRoot {
+  retry?: NodeJS.Timeout;
   status: "starting" | "ready" | "failed";
   listeners: Set<() => void>;
   unsubscribe: (() => void) | null;
@@ -354,6 +355,7 @@ export class ProjectConfigStore {
   private releaseWatch(options: { root: string; entry: WatchedRoot }): void {
     const { root, entry } = options;
     entry.released = true;
+    clearTimeout(entry.retry);
     entry.listeners.clear();
     if (this.watches.get(root) === entry) {
       this.watches.delete(root);
@@ -363,7 +365,10 @@ export class ProjectConfigStore {
     unsubscribe?.();
   }
 
-  private async startWatch(options: { root: string; entry: WatchedRoot }): Promise<void> {
+  private async startWatch(
+    options: { root: string; entry: WatchedRoot },
+    delay = 1000,
+  ): Promise<void> {
     const { root, entry } = options;
     let subscription: { initial: FileVersion; unsubscribe: () => void };
     try {
@@ -377,7 +382,15 @@ export class ProjectConfigStore {
     } catch (error) {
       if (!entry.released && !this.disposed && this.watches.get(root) === entry) {
         entry.status = "failed";
-        this.logger?.warn({ err: error, cwd: root }, "Failed to observe rambla.json");
+        const missing = (error as NodeJS.ErrnoException)?.code === "ENOENT";
+        if (!missing || !entry.retry) {
+          this.logger?.warn({ err: error, cwd: root }, "Failed to observe rambla.json");
+        }
+        if (missing) {
+          entry.retry = setTimeout(() => {
+            void this.startWatch(options, Math.min(delay * 2, 30_000));
+          }, delay).unref();
+        }
       }
       return;
     }
@@ -387,6 +400,8 @@ export class ProjectConfigStore {
       return;
     }
 
+    entry.retry = undefined;
+    entry.status = "starting";
     entry.unsubscribe = subscription.unsubscribe;
     await this.reloadWatchedRoot({ root, entry });
 

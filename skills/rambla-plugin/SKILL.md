@@ -15,19 +15,17 @@ This skill gives the workflow, a map of every contribution, and the rules that b
 
 Before you write a contribution, read its section in the docs:
 
-- In a Rambla checkout, read the files in `public-docs/plugins/`. They describe the API of that checkout, including unreleased changes.
+- In a Rambla checkout, read the files in `public-docs/plugins/` and `public-docs/reference/plugins.md`. They describe the API of that checkout, including unreleased changes.
 - Elsewhere, fetch [https://rambla.sh/llms.txt](https://rambla.sh/llms.txt), then fetch the plugin pages that it lists.
 - If the network is not available, continue from this skill.
 
-| Page                                                             | Read it for                                                                                                       |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| [Quickstart](https://rambla.sh/docs/plugins.md)                  | A first plugin, installation, and reload                                                                          |
-| [Reference](https://rambla.sh/docs/plugins/reference.md)         | Client contributions, host UI, the Rambla SDK, RPCs, usage sources, worktree managers, the CLI, and load failures |
-| [Hooks](https://rambla.sh/docs/plugins/hooks.md)                 | Lifecycle hooks, payloads, ordering, agent tools, and MCP servers                                                 |
-| [Provider plugins](https://rambla.sh/docs/plugins/providers.md)  | Coding agents added as providers, direct or through ACP                                                           |
-| [Sidebar views](https://rambla.sh/docs/plugins/sidebar-views.md) | Sidebar views and the ref queries that feed them                                                                  |
-| [Publishing](https://rambla.sh/docs/plugins/publishing.md)       | The listing page, npm, Git, and the plugin registry                                                               |
-| [Migration](https://rambla.sh/docs/plugins/migration.md)         | Plugins written before 0.8 runtime entries, and renamed APIs                                                      |
+| Page                                                             | Read it for                                                                                                                           |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| [Quickstart](https://rambla.sh/docs/plugins.md)                  | A first plugin, installation, and reload                                                                                              |
+| [Plugin API](https://rambla.sh/docs/reference/plugins.md)        | Client contributions, hooks, agent tools, MCP servers, host UI, the Rambla SDK, RPCs, usage sources, worktree managers, CLI, and load |
+| [Provider plugins](https://rambla.sh/docs/plugins/providers.md)  | Coding agents added as providers, direct or through ACP                                                                               |
+| [Sidebar views](https://rambla.sh/docs/plugins/sidebar-views.md) | Sidebar views and the ref queries that feed them                                                                                      |
+| [Publishing](https://rambla.sh/docs/plugins/publishing.md)       | The listing page, npm, Git, and the plugin registry                                                                                   |
 
 If the docs and this skill disagree, follow the docs.
 
@@ -126,7 +124,7 @@ Keep `requirements.rambla` correct each time you create or edit a plugin:
 - `init` writes `>=` followed by the version of the installed CLI. Keep that value. Do not replace it with a version from memory, an example, or this skill.
 - Raise the minimum when you use an API from a newer release. The reference names the release for each newer API. Run `rambla --version` to check the installed version before you edit the range, and use the release that the reference names, not a guess.
 - Add an upper bound when a later release breaks the plugin.
-- A missing `requirements.rambla` means `<0.8.0`. Finish the [migration](https://rambla.sh/docs/plugins/migration.md) before you add `>=0.8.0`.
+- A missing `requirements.rambla` means `<0.8.0`. Update the plugin to separate client/server [runtime entries](https://rambla.sh/docs/reference/plugins.md#runtime-entries) before adding `>=0.8.0`.
 
 The daemon and each app check the range separately. Make sure that the daemon and the app both satisfy it.
 

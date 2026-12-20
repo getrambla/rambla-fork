@@ -1,6 +1,6 @@
 {
   "name": "@getrambla/client",
-  "version": "0.21.6",
+  "version": "0.22.1",
   "description": "Rambla client SDK package",
   "license": "Apache-2.0",
   "repository": {
@@ -63,8 +63,9 @@
     "measure:diff-materialization": "tsx scripts/measure-diff-materialization.ts"
   },
   "dependencies": {
-    "@getrambla/protocol": "0.21.6",
-    "@getrambla/relay": "0.21.6",
+    "@getrambla/protocol": "0.22.1",
+    "@getrambla/relay": "0.22.1",
+    "@noble/curves": "2.4.0",
     "ws": "8.23.2",
     "zod": "4.6.7"
   },

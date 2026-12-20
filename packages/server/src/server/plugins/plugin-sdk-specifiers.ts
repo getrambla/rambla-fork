@@ -10,6 +10,7 @@ const PLUGIN_SERVER_ONLY_SDK_SPECIFIERS = [
   "@getrambla/plugin/server",
   "@getrambla/plugin/server/provider",
   "@getrambla/plugin/server/usage",
+  "@getrambla/plugin/server/authentication",
   "@getrambla/plugin/server/acp",
 ] as const;
 
