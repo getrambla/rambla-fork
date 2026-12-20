@@ -10,8 +10,7 @@ import {
 import type { SyntaxNode } from "@lezer/common";
 import type { LRParser } from "@lezer/lr";
 
-// Editor behavior (indent, fold, bracket closing) for the grammars Rambla vendors. The grammars
-// themselves live in `@getrambla/highlight`, which has no CodeMirror runtime.
+// Editor behavior (indent, fold, bracket closing) for the grammars Rambla vendors in `./grammars`.
 
 export function csharpLanguage(parser: LRParser): Language {
   return LRLanguage.define({
