@@ -30,11 +30,24 @@ export interface RamblaToolResult {
   isError?: boolean;
 }
 
+export type RamblaToolOutputSchema = z.ZodRawShape | z.ZodType<Record<string, unknown>>;
+
+export interface RamblaToolInlineImageOutput {
+  /** Schema advertised to hosts whose script runtime reads only structuredContent. */
+  outputSchema: RamblaToolOutputSchema;
+  /** Returns structuredContent with image content block(s) projected; cannot alter content or isError. */
+  projectStructuredContent(input: {
+    readonly content: ReadonlyArray<RamblaToolResult["content"][number]>;
+    readonly structuredContent: unknown;
+  }): unknown;
+}
+
 export interface RamblaToolConfig {
   title?: string;
   description?: string;
   inputSchema?: z.ZodRawShape | z.ZodType;
-  outputSchema?: z.ZodRawShape;
+  outputSchema?: RamblaToolOutputSchema;
+  inlineImageOutput?: RamblaToolInlineImageOutput;
 }
 
 export interface RamblaToolDefinition extends RamblaToolConfig {

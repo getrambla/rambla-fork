@@ -2,6 +2,7 @@ import { $, ProcessPromise } from "zx";
 import { join } from "node:path";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { envWithoutRambla } from "./daemon-env.ts";
 
 const cliHome = mkdtempSync(join(tmpdir(), "rambla-test-cli-os-home-"));
 process.once("exit", () => rmSync(cliHome, { recursive: true, force: true }));
@@ -17,9 +18,7 @@ export function runLocalRambla(
   return $({
     cwd,
     env: {
-      ...Object.fromEntries(
-        Object.entries(process.env).filter(([key]) => !key.startsWith("RAMBLA_")),
-      ),
+      ...envWithoutRambla(),
       ...env,
       HOME: cliHome,
       USERPROFILE: cliHome,

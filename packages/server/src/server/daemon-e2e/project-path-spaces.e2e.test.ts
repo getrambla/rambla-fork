@@ -1,8 +1,7 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, expect, onTestFinished, test } from "vitest";
+import { createGitFixture } from "../../test-utils/git-fixture.js";
+import { createTempDirSync } from "../../test-utils/temp-dir.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { createTestRamblaDaemon } from "../test-utils/rambla-daemon.js";
 
@@ -14,26 +13,9 @@ let repoDir: string;
 let projectId: string;
 
 beforeEach(async () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "rambla-project-path-spaces-")));
-  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const root = createTempDirSync("rambla-project-path-spaces-");
   repoDir = join(root, "repo ");
-  execFileSync("git", ["init", "-b", "main", repoDir], { stdio: "pipe" });
-  execFileSync(
-    "git",
-    [
-      "-c",
-      "user.name=Rambla Test",
-      "-c",
-      "user.email=test@getrambla.local",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "--allow-empty",
-      "-m",
-      "initial",
-    ],
-    { cwd: repoDir, stdio: "pipe" },
-  );
+  await createGitFixture({ dir: repoDir });
   const daemon = await createTestRamblaDaemon();
   onTestFinished(() => daemon.close());
   client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });

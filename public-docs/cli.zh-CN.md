@@ -178,6 +178,6 @@ rambla host ls --json
 
 ```bash
 rambla schedule create --every 30m --provider codex --cwd ~/dev/my-app "Check CI status and summarize failures"
-rambla access protect
+rambla access enable
 rambla access invite --account Alex --role collaborator --expires 2h
 ```

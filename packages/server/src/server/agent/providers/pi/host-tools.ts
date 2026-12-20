@@ -6,6 +6,7 @@ import type { Logger } from "pino";
 import {
   addModelVisibleStructuredContent,
   serializeRamblaToolInputParameters,
+  serializeRamblaToolOutputSchema,
 } from "../../tools/rambla-tool-serialization.js";
 import { RamblaToolInputError, type RamblaToolCatalog } from "../../tools/types.js";
 
@@ -22,6 +23,7 @@ export interface PiSerializedRamblaTool {
   label: string;
   description: string;
   parameters: Record<string, unknown>;
+  outputSchema: Record<string, unknown>;
   exposure: "direct" | "deferred";
 }
 
@@ -59,6 +61,9 @@ export function serializePiRamblaTools(catalog: RamblaToolCatalog): PiSerialized
     label: tool.title ?? tool.name,
     description: tool.description,
     parameters: normalizePiToolParameters(serializeRamblaToolInputParameters(tool)),
+    // Empty JSON Schema `{}` renders as `Promise<unknown>` in Pi codemode so schema-less
+    // tools resolve to `structuredContent` when present and fall back to text when absent.
+    outputSchema: serializeRamblaToolOutputSchema(tool.inlineImageOutput ?? tool) ?? {},
     exposure: DIRECT_RAMBLA_TOOL_NAMES.has(tool.name) ? "direct" : "deferred",
   }));
 }
@@ -205,7 +210,8 @@ export class PiRamblaToolBridge {
       throw new PiToolBridgeClientError({ status: 400, message: "Invalid tool name encoding" });
     }
 
-    if (!this.catalog.getTool(toolName)) {
+    const tool = this.catalog.getTool(toolName);
+    if (!tool) {
       throw new PiToolBridgeClientError({
         status: 404,
         message: `Rambla tool not found: ${toolName}`,
@@ -234,7 +240,18 @@ export class PiRamblaToolBridge {
       ) {
         return;
       }
-      sendJson({ response, status: 200, body: addModelVisibleStructuredContent(result) });
+      const modelVisible = addModelVisibleStructuredContent(result);
+      const bodyPayload =
+        tool.inlineImageOutput && modelVisible.isError !== true
+          ? {
+              ...modelVisible,
+              structuredContent: tool.inlineImageOutput.projectStructuredContent({
+                content: modelVisible.content,
+                structuredContent: modelVisible.structuredContent,
+              }),
+            }
+          : modelVisible;
+      sendJson({ response, status: 200, body: bodyPayload });
     } finally {
       response.off("close", onResponseClose);
       this.pendingControllers.delete(controller);
@@ -332,6 +349,7 @@ export function renderPiRamblaToolsExtensionBridge(config: PiRamblaToolExtension
         label: tool.label,
         description: tool.description,
         parameters: tool.parameters,
+        outputSchema: tool.outputSchema,
         exposure: tool.exposure,
         ...(tool.exposure === "deferred" ? { namespace: ramblaToolsConfig.namespace } : {}),
         async execute(_toolCallId, params, signal) {
@@ -359,15 +377,18 @@ export function renderPiRamblaToolsExtensionBridge(config: PiRamblaToolExtension
           }
           const payload = parseRamblaBridgeSuccessPayload(rawPayload, tool.name);
           const isError = payload.isError === true;
+          const content = normalizeRamblaToolContent(
+            payload.content,
+            payload.structuredContent,
+            tool.name,
+            isError,
+          );
           return {
-            content: normalizeRamblaToolContent(
-              payload.content,
-              payload.structuredContent,
-              tool.name,
-              isError,
-            ),
+            content,
             details: { server: "rambla", tool: tool.name },
-            ...(payload.structuredContent !== undefined
+            // Pi codemode's toScriptValue() checks tool.outputSchema && structuredContent !== undefined
+            // before isError, so omit structuredContent on error results so failed calls reject cleanly.
+            ...(!isError && payload.structuredContent !== undefined
               ? { structuredContent: payload.structuredContent }
               : {}),
             ...(isError ? { isError: true } : {}),

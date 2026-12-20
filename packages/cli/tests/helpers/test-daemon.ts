@@ -19,6 +19,7 @@ import { join } from "path";
 import { fileURLToPath } from "url";
 import { ChildProcess, spawn } from "child_process";
 import { readDaemonInstance } from "@getrambla/server/daemon-control";
+import { envWithoutRambla, TEST_DAEMON_ENV_DEFAULTS } from "./daemon-env.ts";
 
 export interface TestDaemonContext {
   /** Available local port for test daemon (never 6767) */
@@ -37,12 +38,6 @@ export interface TestDaemonContext {
   stop: () => Promise<void>;
 }
 
-const TEST_DAEMON_ENV_DEFAULTS: Record<string, string> = {
-  RAMBLA_RELAY_ENABLED: "false",
-  RAMBLA_LOCAL_SPEECH_AUTO_DOWNLOAD: process.env.RAMBLA_LOCAL_SPEECH_AUTO_DOWNLOAD ?? "0",
-  RAMBLA_DICTATION_ENABLED: process.env.RAMBLA_DICTATION_ENABLED ?? "0",
-  RAMBLA_VOICE_MODE_ENABLED: process.env.RAMBLA_VOICE_MODE_ENABLED ?? "0",
-};
 const TEST_DAEMON_HOST = "127.0.0.1";
 const TSX_ENTRY = fileURLToPath(import.meta.resolve("tsx/cli"));
 
@@ -259,11 +254,7 @@ export async function startTestDaemon(options?: {
   const daemonProcess = spawn(process.execPath, [TSX_ENTRY, cliSrcPath, "daemon", "run"], {
     cwd: options?.cwd,
     env: {
-      ...Object.fromEntries(
-        Object.entries(options?.baseEnv ?? process.env).filter(
-          ([key]) => !key.startsWith("RAMBLA_"),
-        ),
-      ),
+      ...envWithoutRambla(options?.baseEnv),
       ...TEST_DAEMON_ENV_DEFAULTS,
       RAMBLA_HOME: ramblaHome,
       RAMBLA_LISTEN: `${TEST_DAEMON_HOST}:${requestedPort}`,
@@ -379,9 +370,7 @@ export async function runRamblaCli(
   return new Promise((resolve, reject) => {
     const proc = spawn(process.execPath, [TSX_ENTRY, cliSrcPath, ...args], {
       env: {
-        ...Object.fromEntries(
-          Object.entries(process.env).filter(([key]) => !key.startsWith("RAMBLA_")),
-        ),
+        ...envWithoutRambla(),
         ...TEST_DAEMON_ENV_DEFAULTS,
         RAMBLA_HOME: ctx.ramblaHome,
         ...options?.env,

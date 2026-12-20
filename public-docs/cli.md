@@ -180,6 +180,6 @@ Use [`rambla schedule`](/docs/reference/cli#rambla-schedule) to launch a fresh a
 
 ```bash
 rambla schedule create --every 30m --provider codex --cwd ~/dev/my-app "Check CI status and summarize failures"
-rambla access protect
+rambla access enable
 rambla access invite --account Alex --role collaborator --expires 2h
 ```

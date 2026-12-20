@@ -1,6 +1,6 @@
 ---
 title: Access & permissions
-description: Control who can reach your Rambla daemon with daemon passwords, protected access modes, Ed25519 device invitations, and semantic permissions.
+description: Control who can reach your Rambla daemon with access control, daemon passwords, Ed25519 device invitations, and semantic permissions.
 nav: Access & permissions
 order: 65
 category: Server
@@ -8,13 +8,13 @@ category: Server
 
 # Access & permissions
 
-Rambla offers two independent mechanisms to control access to a daemon: a shared daemon password and per-device Ed25519 authentication backed by semantic permissions. Use a daemon password for fast single-owner protection on network or Docker deployments, and use protected access with pairing invitations when you share a daemon with teammates or want revocable per-device credentials.
+Access control decides who can connect to your daemon. When it is on, a client needs a paired device key, a single-use invitation, or the daemon password. Use a password for a single-owner network or Docker deployment, and invitations when you share a daemon with teammates or want to revoke devices one at a time.
 
 Access policy, accounts, device credentials, and pending invitations are stored in `$RAMBLA_HOME/rambla.db`. Local trust boundaries, `$RAMBLA_HOME` secret protection, and DNS rebinding checks are covered in the [Security overview](/docs/security).
 
 ## Daemon password
 
-Set a shared password to require authentication on network connections, including localhost TCP, browser sessions, explicit CLI `--host` connections, reverse proxies, and relay clients:
+Set a shared password as a way to sign in as the owner. Setting one turns access control on, so network connections need to authenticate, including localhost TCP, browser sessions, explicit CLI `--host` connections, reverse proxies, and relay clients:
 
 ```bash
 rambla daemon set-password
@@ -36,33 +36,33 @@ In foreground deployments (`rambla daemon run` or Docker), you can also set `RAM
 - **Live updates**: Setting or replacing the password with `rambla daemon set-password` or reloading `config.json` with `rambla daemon reload` applies immediately and disconnects other active remote sessions. Removing the password applies immediately without disconnecting existing remote sessions.
 - **Rate limiting**: The daemon allows 3 failed attempts without delay, then applies exponential backoff from 500 ms up to 5 seconds, with a cap of 2 concurrent verifications and 16 queued attempts.
 - **Local owner IPC bypass**: Local CLI commands and Rambla Desktop connect over the daemon's user-private IPC socket (`ownerEndpoint`, mode `0600` on Unix or a random user-scoped named pipe on Windows) and authenticate as owner without entering the daemon password.
-- **Independent from access policy**: Enabling or disabling protected access mode does not disable a configured daemon password. Anyone holding the daemon password is still admitted.
+- **Keeps access control on**: Access control cannot be turned off while a password is set. Removing the password leaves it on, and new connections then need a paired device or an invitation.
 - **Transport confidentiality**: Relay clients transmit the password inside the [end-to-end encrypted relay channel](/docs/security/relay-encryption), so the relay never sees it. Direct HTTP and WebSocket connections do not encrypt traffic on their own, so terminate TLS at a reverse proxy or VPN on untrusted networks.
 - **Exempt paths**: `GET /api/health`, CORS `OPTIONS` preflights, and static [self-hosted web UI](/docs/server/web-ui) assets load without the password so health checks and the login screen work. All API and WebSocket agent endpoints require authentication.
 
-## Access modes
+## Access control
 
-Device-based access control uses an explicit access policy stored in `$RAMBLA_HOME/rambla.db`. Manage policies, invitations, and revocations with the [`rambla access`](/docs/reference/cli#rambla-access) commands. Check the current policy:
+Turn access control on or off in the app under **Settings → Devices → Access control**, or with the [`rambla access`](/docs/reference/cli#rambla-access) commands. Check the current state:
 
 ```bash
 rambla access status
 ```
 
-Switch between the three policy modes with `rambla access protect`:
+| Command                               | Effect                                                                                                               |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `rambla access enable`                | Every network and relay client needs a paired device, an invitation, or the daemon password.                         |
+| `rambla access disable`               | Direct network clients connect without pairing. Relay clients still need an invitation once that is required.        |
+| `rambla access require-relay-invites` | Relay clients need a paired device or an invitation. Direct and Tailscale connections stay open. You cannot undo it. |
 
-| Command                              | Policy state                           | Who can connect                                                                     |
-| ------------------------------------ | -------------------------------------- | ----------------------------------------------------------------------------------- |
-| `rambla access protect`              | `protected`                            | Only paired devices with an Ed25519 credential or a valid invitation                |
-| `rambla access protect --relay-only` | `open` with `relayRequiresAuth: true`  | Direct network connections stay open while relay connections require paired devices |
-| `rambla access protect --off`        | `open` with `relayRequiresAuth: false` | Pairing is not required                                                             |
+`enable` also requires invitations over the relay, so a later `disable` opens direct connections only.
 
-Enabling `protected` or `--relay-only` disconnects other currently open sessions that do not satisfy the new policy. If the daemon is stopped, `rambla access` reads and updates `rambla.db` directly so the policy applies on the next start.
+While a daemon password is set, `disable` fails. Remove the password first with `rambla daemon set-password --remove`. In the app, turning access control off offers to remove the password for you. While `RAMBLA_PASSWORD` is set, access control stays on.
 
-Remember that a configured daemon password stays active independently of the access policy. To require device credentials exclusively, remove the daemon password with `rambla daemon set-password --remove`.
+Turning either requirement on disconnects open sessions that do not meet it. If the daemon is stopped, `rambla access` reads and updates `rambla.db` directly, and the change applies on the next start.
 
 ## Pairing invitations
 
-In protected mode, issue a single-use invitation to enroll a teammate or another one of your own devices.
+With access control on, issue a single-use invitation to enroll a teammate or another one of your own devices.
 
 Invite a new account (defaults to the `collaborator` preset and a 24-hour expiration):
 

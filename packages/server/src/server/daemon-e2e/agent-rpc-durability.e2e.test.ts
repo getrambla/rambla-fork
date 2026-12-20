@@ -1,6 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { rm } from "node:fs/promises";
-import os from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -8,6 +6,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { createRamblaApi } from "@getrambla/client";
 import { WebSocket } from "ws";
 
+import { createTempDirSync } from "../../test-utils/temp-dir.js";
 import { createTestAgentClients } from "../test-utils/fake-agent-client.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { ownerRequest } from "../test-utils/owner-request.js";
@@ -24,7 +23,7 @@ interface StaleAgentFixture {
   healthyAgentId: string;
   orphanAgentId: string;
   ramblaHomeRoot: string;
-  cleanupPaths: string[];
+  workDir: string;
 }
 
 test("agent fetch RPCs tolerate an agent whose workspace project record is gone", async () => {
@@ -35,6 +34,7 @@ test("agent fetch RPCs tolerate an agent whose workspace project record is gone"
   try {
     daemon = await createTestRamblaDaemon({
       ramblaHomeRoot: fixture.ramblaHomeRoot,
+      workDir: fixture.workDir,
       cleanup: false,
     });
     client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
@@ -88,7 +88,6 @@ test("agent fetch RPCs tolerate an agent whose workspace project record is gone"
   } finally {
     await client?.close().catch(() => undefined);
     await daemon?.close().catch(() => undefined);
-    await removeTempPaths(fixture.cleanupPaths);
   }
 });
 
@@ -116,6 +115,7 @@ test("history search filters before pagination and keeps newest matches first", 
     }
     daemon = await createTestRamblaDaemon({
       ramblaHomeRoot: fixture.ramblaHomeRoot,
+      workDir: fixture.workDir,
       cleanup: false,
     });
     client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
@@ -134,7 +134,6 @@ test("history search filters before pagination and keeps newest matches first", 
   } finally {
     await client?.close().catch(() => undefined);
     await daemon?.close().catch(() => undefined);
-    await removeTempPaths(fixture.cleanupPaths);
   }
 });
 
@@ -147,6 +146,7 @@ test("daemon WebSocket handles fetch_workspace_request and two-page filtered dis
   try {
     daemon = await createTestRamblaDaemon({
       ramblaHomeRoot: fixture.ramblaHomeRoot,
+      workDir: fixture.workDir,
       cleanup: false,
     });
     client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
@@ -223,7 +223,6 @@ test("daemon WebSocket handles fetch_workspace_request and two-page filtered dis
     rawPeer?.close();
     await client?.close().catch(() => undefined);
     await daemon?.close().catch(() => undefined);
-    await removeTempPaths(fixture.cleanupPaths);
   }
 });
 
@@ -232,8 +231,9 @@ test(
   { timeout: 30_000 },
   async () => {
     const localFixture = seedDiscoveryFixture();
-    const remoteRepoRoot = mkdtempSync(path.join(os.tmpdir(), "rambla-remote-scale-"));
-    const remoteHomeRoot = mkdtempSync(path.join(os.tmpdir(), "rambla-remote-home-"));
+    const remoteRepoRoot = createTempDirSync("rambla-remote-scale-");
+    const remoteHomeRoot = createTempDirSync("rambla-remote-home-");
+    const remoteWorkDir = createTempDirSync("rambla-remote-work-");
     const remoteRamblaHome = path.join(remoteHomeRoot, ".rambla");
     const remoteProjectsDir = path.join(remoteRamblaHome, "projects");
     const remoteAgentsDir = path.join(remoteRamblaHome, "agents");
@@ -324,11 +324,13 @@ test(
     try {
       localDaemon = await createTestRamblaDaemon({
         ramblaHomeRoot: localFixture.ramblaHomeRoot,
+        workDir: localFixture.workDir,
         agentClients: createTestAgentClients(),
         cleanup: false,
       });
       remoteDaemon = await createTestRamblaDaemon({
         ramblaHomeRoot: remoteHomeRoot,
+        workDir: remoteWorkDir,
         agentClients: createTestAgentClients(),
         cleanup: false,
       });
@@ -475,15 +477,15 @@ test(
       await client?.close().catch(() => undefined);
       await localDaemon?.close().catch(() => undefined);
       await remoteDaemon?.close().catch(() => undefined);
-      await removeTempPaths([...localFixture.cleanupPaths, remoteRepoRoot, remoteHomeRoot]);
     }
   },
 );
 
 function seedStaleAgentFixture(): StaleAgentFixture {
-  const healthyCwd = mkdtempSync(path.join(os.tmpdir(), "rambla-healthy-agent-"));
-  const orphanCwd = mkdtempSync(path.join(os.tmpdir(), "rambla-orphan-agent-"));
-  const ramblaHomeRoot = mkdtempSync(path.join(os.tmpdir(), "rambla-orphan-agent-home-"));
+  const healthyCwd = createTempDirSync("rambla-healthy-agent-");
+  const orphanCwd = createTempDirSync("rambla-orphan-agent-");
+  const ramblaHomeRoot = createTempDirSync("rambla-orphan-agent-home-");
+  const workDir = createTempDirSync("rambla-orphan-agent-work-");
   const ramblaHome = path.join(ramblaHomeRoot, ".rambla");
   const projectsDir = path.join(ramblaHome, "projects");
   const agentsDir = path.join(ramblaHome, "agents");
@@ -577,20 +579,12 @@ function seedStaleAgentFixture(): StaleAgentFixture {
     healthyAgentId,
     orphanAgentId,
     ramblaHomeRoot,
-    cleanupPaths: [healthyCwd, orphanCwd, ramblaHomeRoot],
+    workDir,
   };
 }
 
 function writeJson(filePath: string, value: unknown): void {
   writeFileSync(filePath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
-}
-
-async function removeTempPaths(paths: readonly string[]): Promise<void> {
-  await Promise.all(
-    paths.map((target) =>
-      rm(target, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
-    ),
-  );
 }
 
 interface AgentDirectoryEntrySummaryInput {
@@ -696,18 +690,19 @@ function seedDiscoveryFixture(): {
   repoRoot: string;
   wsAlphaDir: string;
   ramblaHomeRoot: string;
-  cleanupPaths: string[];
+  workDir: string;
 } {
-  const repoRoot = mkdtempSync(path.join(os.tmpdir(), "rambla-ws-discovery-"));
+  const repoRoot = createTempDirSync("rambla-ws-discovery-");
   const wsWordDir = path.join(repoRoot, "w1");
   const wsInsideDir = path.join(repoRoot, "w2");
   const wsAlphaDir = path.join(repoRoot, "alpha");
-  const wsOtherDir = mkdtempSync(path.join(os.tmpdir(), "rambla-ws-other-"));
+  const wsOtherDir = createTempDirSync("rambla-ws-other-");
   mkdirSync(wsWordDir, { recursive: true });
   mkdirSync(wsInsideDir, { recursive: true });
   mkdirSync(wsAlphaDir, { recursive: true });
 
-  const ramblaHomeRoot = mkdtempSync(path.join(os.tmpdir(), "rambla-ws-discovery-home-"));
+  const ramblaHomeRoot = createTempDirSync("rambla-ws-discovery-home-");
+  const workDir = createTempDirSync("rambla-ws-discovery-work-");
   const ramblaHome = path.join(ramblaHomeRoot, ".rambla");
   const projectsDir = path.join(ramblaHome, "projects");
   const agentsDir = path.join(ramblaHome, "agents");
@@ -833,6 +828,6 @@ function seedDiscoveryFixture(): {
     repoRoot,
     wsAlphaDir,
     ramblaHomeRoot,
-    cleanupPaths: [repoRoot, wsOtherDir, ramblaHomeRoot],
+    workDir,
   };
 }

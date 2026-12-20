@@ -1,15 +1,13 @@
-import { execSync } from "node:child_process";
-import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { readFile, rm } from "node:fs/promises";
-import os from "node:os";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, expect, test } from "vitest";
 
+import { createGitFixture } from "../../test-utils/git-fixture.js";
+import { createTempDirSync } from "../../test-utils/temp-dir.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { createTestRamblaDaemon, type TestRamblaDaemon } from "../test-utils/rambla-daemon.js";
 import { type PersistedProjectRecord } from "../workspace-registry.js";
 
-const cleanupPaths = new Set<string>();
 const cleanupDaemons = new Set<TestRamblaDaemon>();
 const cleanupClients = new Set<DaemonClient>();
 
@@ -26,31 +24,18 @@ afterEach(async () => {
   cleanupClients.clear();
   await Promise.all(Array.from(cleanupDaemons, (daemon) => daemon.close().catch(() => undefined)));
   cleanupDaemons.clear();
-  await Promise.all(
-    Array.from(cleanupPaths, (target) => rm(target, { recursive: true, force: true })),
-  );
-  cleanupPaths.clear();
 });
 
 test("project.add creates a project without creating a workspace", async () => {
   const previousSupervised = process.env.RAMBLA_SUPERVISED;
   process.env.RAMBLA_SUPERVISED = "0";
   try {
-    const repoRoot = realpathSync(mkdtempSync(path.join(os.tmpdir(), "rambla-add-project-repo-")));
-    const ramblaHomeRoot = realpathSync(
-      mkdtempSync(path.join(os.tmpdir(), "rambla-add-project-home-")),
-    );
-    cleanupPaths.add(repoRoot);
-    cleanupPaths.add(ramblaHomeRoot);
+    const repoFixture = await createGitFixture();
+    const repoRoot = repoFixture.dir;
+    const ramblaHomeRoot = createTempDirSync("rambla-add-project-home-");
+    const workDir = createTempDirSync("rambla-add-project-work-");
 
-    execSync("git init -b main", { cwd: repoRoot, stdio: "pipe" });
-    execSync("git config user.email 'test@getrambla.dev'", { cwd: repoRoot, stdio: "pipe" });
-    execSync("git config user.name 'Rambla Test'", { cwd: repoRoot, stdio: "pipe" });
-    writeFileSync(path.join(repoRoot, "README.md"), "# repo\n", "utf8");
-    execSync("git add README.md", { cwd: repoRoot, stdio: "pipe" });
-    execSync("git -c commit.gpgSign=false commit -m 'initial'", { cwd: repoRoot, stdio: "pipe" });
-
-    const daemon = await createTestRamblaDaemon({ ramblaHomeRoot, cleanup: false });
+    const daemon = await createTestRamblaDaemon({ ramblaHomeRoot, workDir, cleanup: false });
     cleanupDaemons.add(daemon);
     const client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
     cleanupClients.add(client);
@@ -86,26 +71,15 @@ test("archiving the last workspace leaves the project parent with no workspaces"
   const previousSupervised = process.env.RAMBLA_SUPERVISED;
   process.env.RAMBLA_SUPERVISED = "0";
   try {
-    const repoRoot = realpathSync(
-      mkdtempSync(path.join(os.tmpdir(), "rambla-empty-project-repo-")),
-    );
-    const ramblaHomeRoot = realpathSync(
-      mkdtempSync(path.join(os.tmpdir(), "rambla-empty-project-home-")),
-    );
-    cleanupPaths.add(repoRoot);
-    cleanupPaths.add(ramblaHomeRoot);
-
-    execSync("git init -b main", { cwd: repoRoot, stdio: "pipe" });
-    execSync("git config user.email 'test@getrambla.dev'", { cwd: repoRoot, stdio: "pipe" });
-    execSync("git config user.name 'Rambla Test'", { cwd: repoRoot, stdio: "pipe" });
-    writeFileSync(path.join(repoRoot, "README.md"), "# repo\n", "utf8");
-    execSync("git add README.md", { cwd: repoRoot, stdio: "pipe" });
-    execSync("git -c commit.gpgSign=false commit -m 'initial'", { cwd: repoRoot, stdio: "pipe" });
+    const repoFixture = await createGitFixture();
+    const repoRoot = repoFixture.dir;
+    const ramblaHomeRoot = createTempDirSync("rambla-empty-project-home-");
+    const workDir = createTempDirSync("rambla-empty-project-work-");
 
     const ramblaHome = path.join(ramblaHomeRoot, ".rambla");
     const projectsPath = path.join(ramblaHome, "projects", "projects.json");
 
-    const daemon = await createTestRamblaDaemon({ ramblaHomeRoot, cleanup: false });
+    const daemon = await createTestRamblaDaemon({ ramblaHomeRoot, workDir, cleanup: false });
     cleanupDaemons.add(daemon);
     const client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
     cleanupClients.add(client);

@@ -1,7 +1,7 @@
 import type { AgentStreamEvent, AgentSessionConfig } from "./agent/agent-sdk-types.js";
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { createTempDir } from "../test-utils/temp-dir.js";
 import { createPersistedWorkspaceRecord } from "./workspace-registry.js";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { CLIENT_CAPS } from "@getrambla/protocol/client-capabilities";
@@ -215,7 +215,7 @@ async function connect(input: {
 }
 
 async function startDaemonWithMockAgents(
-  home: { ramblaHomeRoot: string; cleanup: boolean } | Record<string, never> = {},
+  home: { ramblaHomeRoot: string; workDir: string; cleanup: boolean } | Record<string, never> = {},
 ): Promise<void> {
   await daemon.close();
   daemon = await createTestRamblaDaemon({
@@ -284,13 +284,14 @@ test("subscribing with a cursor answers whether each chat is at its head", async
 });
 
 test("subscribing with a cursor answers behind for a stored agent and leaves it unloaded", async () => {
-  const ramblaHomeRoot = await mkdtemp(path.join(os.tmpdir(), "rambla-freshness-"));
-  await startDaemonWithMockAgents({ ramblaHomeRoot, cleanup: false });
+  const ramblaHomeRoot = await createTempDir("rambla-freshness-");
+  const workDir = await createTempDir("rambla-freshness-work-");
+  await startDaemonWithMockAgents({ ramblaHomeRoot, workDir, cleanup: false });
   const before = await connectForFreshness("freshness-before-restart");
   const stored = await createChatAtHead(before, "Stored");
   before.close();
   await before.client.close();
-  await startDaemonWithMockAgents({ ramblaHomeRoot, cleanup: true });
+  await startDaemonWithMockAgents({ ramblaHomeRoot, workDir, cleanup: false });
   expect(daemon.daemon.agentManager.getAgent(stored.agentId)).toBeNull();
 
   const connected = await connectForFreshness("freshness-after-restart");
@@ -794,7 +795,8 @@ test("real WebSocket sessions enforce selective delivery, retained resets, downg
 
 test("blocked setup remains readable on mixed-capability sockets sharing a session", async () => {
   await daemon.close();
-  const root = await mkdtemp(path.join(os.tmpdir(), "rambla-blocked-compat-"));
+  const root = await createTempDir("rambla-blocked-compat-");
+  const workDir = await createTempDir("rambla-blocked-compat-work-");
   const projects = path.join(root, ".rambla", "projects");
   await mkdir(projects, { recursive: true });
   const workspace = createPersistedWorkspaceRecord({
@@ -813,7 +815,7 @@ test("blocked setup remains readable on mixed-capability sockets sharing a sessi
     },
   });
   await writeFile(path.join(projects, "workspaces.json"), JSON.stringify([workspace]));
-  daemon = await createTestRamblaDaemon({ ramblaHomeRoot: root });
+  daemon = await createTestRamblaDaemon({ ramblaHomeRoot: root, workDir, cleanup: false });
   const legacy = await connect({ clientId: "setup-shared", selective: false });
   const capable = await connect({
     clientId: "setup-shared",

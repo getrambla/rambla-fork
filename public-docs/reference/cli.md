@@ -488,19 +488,21 @@ rambla host rm hst_123
 
 :::
 
-:::entry[`rambla access <status|protect|invite|ls|revoke>` — Manage daemon access control {#rambla-access}]
-Turns daemon protection on or off and manages accounts, paired devices, and single-use invitations. Works against a running daemon or directly against `rambla.db` when the local daemon is stopped.
+:::entry[`rambla access <status|enable|disable|require-relay-invites|invite|ls|revoke>` — Manage daemon access control {#rambla-access}]
+Turns access control on or off and manages accounts, paired devices, and single-use invitations. Works against a running daemon or directly against `rambla.db` when the local daemon is stopped.
 
-| Subcommand                  | Flags and behavior                                                                                                                                                                                                                         |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `rambla access status`      | Show whether the daemon is open or protected and which account you are using.                                                                                                                                                              |
-| `rambla access protect`     | Require paired devices or invitations. `--off` turns protection off; `--relay-only` leaves direct connections open and protects relay connections only. Does not remove a daemon password.                                                 |
-| `rambla access invite`      | Create a single-use invitation. `--account <name>` invites a new person; `--add-device <accountId>` adds a device to an existing account; `--role <collaborator\|owner>` (default `collaborator`); `--expires <duration>` (default `24h`). |
-| `rambla access ls`          | List accounts, paired devices, and pending invitations.                                                                                                                                                                                    |
-| `rambla access revoke <id>` | Revoke an account (`acc_`), device (`cred_`), or invitation (`inv_`). Disconnects active sessions immediately.                                                                                                                             |
+| Subcommand                            | Flags and behavior                                                                                                                                                                                                                         |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `rambla access status`                | Show whether access control is on, whether the relay requires invitations, and which account you are using.                                                                                                                                |
+| `rambla access enable`                | Require paired devices, invitations, or the daemon password. Also requires invitations over the relay.                                                                                                                                     |
+| `rambla access disable`               | Let direct network clients connect without pairing. Fails while a daemon password is set.                                                                                                                                                  |
+| `rambla access require-relay-invites` | Require invitations over the relay and leave direct connections open. Cannot be undone.                                                                                                                                                    |
+| `rambla access invite`                | Create a single-use invitation. `--account <name>` invites a new person; `--add-device <accountId>` adds a device to an existing account; `--role <collaborator\|owner>` (default `collaborator`); `--expires <duration>` (default `24h`). |
+| `rambla access ls`                    | List accounts, paired devices, and pending invitations.                                                                                                                                                                                    |
+| `rambla access revoke <id>`           | Revoke an account (`acc_`), device (`cred_`), or invitation (`inv_`). Disconnects active sessions immediately.                                                                                                                             |
 
 ```bash
-rambla access protect
+rambla access enable
 rambla access invite --account Alex --role collaborator --expires 1h
 rambla access invite --add-device owner
 rambla access ls

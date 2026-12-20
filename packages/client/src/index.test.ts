@@ -265,6 +265,7 @@ test("createRamblaApi borrows daemon capabilities without exposing connection ow
   const rambla = createRamblaApi(daemonClient);
 
   expect(Object.keys(rambla).sort()).toEqual([
+    "access",
     "agents",
     "authentication",
     "config",

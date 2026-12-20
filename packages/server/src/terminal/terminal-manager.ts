@@ -20,6 +20,7 @@ import type {
   TerminalActivityState,
 } from "@getrambla/protocol/terminal-activity";
 import { deriveTerminalActivityStatusBucket } from "@getrambla/protocol/terminal-activity";
+import type { DaemonCaller } from "../server/authorization/index.js";
 
 export interface TerminalListItem {
   id: string;
@@ -66,6 +67,7 @@ export type TerminalWorkspaceContributionChangedListener = (
 export interface TerminalOrigin {
   source: "client" | "agent" | "script" | "worktree";
   input?: string;
+  caller?: DaemonCaller;
 }
 
 export interface TerminalManager {

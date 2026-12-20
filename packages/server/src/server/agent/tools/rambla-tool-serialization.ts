@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { RamblaToolDefinition, RamblaToolResult } from "./types.js";
+import type { RamblaToolDefinition, RamblaToolOutputSchema, RamblaToolResult } from "./types.js";
 
 const EMPTY_OBJECT_JSON_SCHEMA: Record<string, unknown> = {
   type: "object",
@@ -60,4 +60,23 @@ export function serializeRamblaToolInputParameters(
     type: "object",
     ...z.toJSONSchema(schema, { target: "draft-2020-12", io: "input" }),
   };
+}
+
+export function toRamblaToolOutputZodSchema(
+  outputSchema: RamblaToolOutputSchema,
+): z.ZodType<Record<string, unknown>> {
+  return outputSchema instanceof z.ZodType ? outputSchema : z.object(outputSchema);
+}
+
+export function serializeRamblaToolOutputSchema(
+  tool: Pick<RamblaToolDefinition, "outputSchema">,
+): Record<string, unknown> | undefined {
+  if (tool.outputSchema === undefined) {
+    return undefined;
+  }
+  const json = z.toJSONSchema(toRamblaToolOutputZodSchema(tool.outputSchema), {
+    target: "draft-2020-12",
+    io: "output",
+  });
+  return json.type === undefined ? { type: "object", ...json } : json;
 }

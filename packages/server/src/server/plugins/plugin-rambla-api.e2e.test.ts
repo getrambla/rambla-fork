@@ -432,8 +432,8 @@ export default function contribute(server: PluginServerContext) {
   const nameWaiters = new Map<string, (name: string) => void>();
   let reconnected = Promise.resolve();
   let release: (() => Promise<void>) | undefined;
-  server.handle(defineRpc({ name: "observe", input: z.object({}), output: z.string() }), async (_, { rambla }) => {
-    const { subscription } = await rambla.workspaces.list({ subscribe: {} });
+  server.handle(defineRpc({ name: "observe", input: z.object({}), output: z.string() }), async () => {
+    const { subscription } = await server.rambla.workspaces.list({ subscribe: {} });
     subscription.subscribe({
       snapshot: (snapshot) => {
         const id = snapshot.subscriptionId!;
@@ -461,9 +461,9 @@ export default function contribute(server: PluginServerContext) {
     return names.includes(name) ? name : new Promise<string>((resolve) => nameWaiters.set(name, resolve));
   });
   server.handle(defineRpc({ name: "state", input: z.object({}), output: z.object({ snapshots: z.array(z.string()), names: z.array(z.string()) }) }), () => ({ snapshots, names }));
-  server.handle(defineRpc({ name: "probe", input: z.object({}), output: z.object({ pid: z.number(), projectIds: z.array(z.string()) }) }), async (_, { rambla }) => {
+  server.handle(defineRpc({ name: "probe", input: z.object({}), output: z.object({ pid: z.number(), projectIds: z.array(z.string()) }) }), async () => {
     await reconnected;
-    return { pid: process.pid, projectIds: (await rambla.projects.list()).projects.map((project) => project.projectId) };
+    return { pid: process.pid, projectIds: (await server.rambla.projects.list()).projects.map((project) => project.projectId) };
   });
   server.handle(defineRpc({ name: "release", input: z.object({}), output: z.null() }), async () => {
     await release?.();
@@ -472,15 +472,15 @@ export default function contribute(server: PluginServerContext) {
   server.handle(defineRpc({ name: "disconnect", input: z.object({}), output: z.null() }), () => new Promise((resolve) => {
     // Inject a protocol violation through real IPC. The real daemon closes the
     // active socket, and the worker's normal transport must observe that close.
-    function closed(message: { type: string }) {
-      if (message.type !== "rambla_close") return;
+    function closed(message: { type: string; callScopeId?: string }) {
+      if (message.type !== "rambla_close" || message.callScopeId !== undefined) return;
       process.off("message", closed);
       resolve(null);
     }
     process.on("message", closed);
     reconnected = new Promise<void>((connected) => {
-      function ready(message: { type: string; data?: unknown }) {
-        if (message.type !== "rambla_frame" || typeof message.data !== "string") return;
+      function ready(message: { type: string; data?: unknown; callScopeId?: string }) {
+        if (message.type !== "rambla_frame" || message.callScopeId !== undefined || typeof message.data !== "string") return;
         const frame = JSON.parse(message.data);
         if (frame.type !== "session" || frame.message.type !== "status" || frame.message.payload.status !== "server_info") return;
         process.off("message", ready);

@@ -1,18 +1,16 @@
 import { execFile as execFileCallback } from "node:child_process";
-import { mkdtempSync, realpathSync } from "node:fs";
-import { readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { CLIENT_CAPS } from "@getrambla/protocol/client-capabilities";
 import { afterEach, expect, test } from "vitest";
 
+import { createTempDir } from "../../test-utils/temp-dir.js";
 import { withTimeout } from "../../utils/promise-timeout.js";
 import { DaemonClient, type DaemonEvent } from "../test-utils/daemon-client.js";
 import { createTestRamblaDaemon, type TestRamblaDaemon } from "../test-utils/rambla-daemon.js";
 import { type PersistedProjectRecord } from "../workspace-registry.js";
 
-const cleanupPaths = new Set<string>();
 const cleanupDaemons = new Set<TestRamblaDaemon>();
 const cleanupClients = new Set<DaemonClient>();
 const cleanupListeners = new Set<() => void>();
@@ -46,23 +44,12 @@ afterEach(async () => {
   cleanupClients.clear();
   await Promise.all(Array.from(cleanupDaemons, (daemon) => daemon.close().catch(() => undefined)));
   cleanupDaemons.clear();
-  await Promise.all(
-    Array.from(cleanupPaths, (target) => rm(target, { recursive: true, force: true })),
-  );
-  cleanupPaths.clear();
 });
 
 test("an empty project becomes Git without changing its identity or creating a workspace", async () => {
-  const projectRoot = realpathSync(
-    mkdtempSync(path.join(os.tmpdir(), "rambla-project-becomes-git-")),
-  );
-  const ramblaHomeRoot = realpathSync(
-    mkdtempSync(path.join(os.tmpdir(), "rambla-project-becomes-git-home-")),
-  );
-  cleanupPaths.add(projectRoot);
-  cleanupPaths.add(ramblaHomeRoot);
+  const projectRoot = await createTempDir("rambla-project-becomes-git-");
 
-  const daemon = await createTestRamblaDaemon({ ramblaHomeRoot, cleanup: false });
+  const daemon = await createTestRamblaDaemon();
   cleanupDaemons.add(daemon);
   const client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
   cleanupClients.add(client);
@@ -136,13 +123,10 @@ test("an empty project becomes Git without changing its identity or creating a w
 }, 30_000);
 
 test("a failed worktree attempt before git init does not prevent creation afterward", async () => {
-  const projectRoot = realpathSync(mkdtempSync(path.join(os.tmpdir(), "rambla-init-worktree-")));
-  const ramblaHomeRoot = realpathSync(mkdtempSync(path.join(os.tmpdir(), "rambla-init-home-")));
-  cleanupPaths.add(projectRoot);
-  cleanupPaths.add(ramblaHomeRoot);
+  const projectRoot = await createTempDir("rambla-init-worktree-");
   await writeFile(path.join(projectRoot, "README.md"), "hi\n");
 
-  const daemon = await createTestRamblaDaemon({ ramblaHomeRoot, cleanup: false });
+  const daemon = await createTestRamblaDaemon();
   cleanupDaemons.add(daemon);
   const client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
   cleanupClients.add(client);
@@ -250,13 +234,8 @@ async function expectGitStatusPushAfterGitInit(
 }
 
 test("a directory workspace pushes its Git status as soon as git init runs in it", async () => {
-  const projectRoot = realpathSync(mkdtempSync(path.join(os.tmpdir(), "rambla-directory-git-")));
-  const ramblaHomeRoot = realpathSync(
-    mkdtempSync(path.join(os.tmpdir(), "rambla-directory-home-")),
-  );
-  cleanupPaths.add(projectRoot);
-  cleanupPaths.add(ramblaHomeRoot);
-  const daemon = await createTestRamblaDaemon({ ramblaHomeRoot, cleanup: false });
+  const projectRoot = await createTempDir("rambla-directory-git-");
+  const daemon = await createTestRamblaDaemon();
   cleanupDaemons.add(daemon);
   const client = await connectStatusObserver(daemon);
 
@@ -271,11 +250,7 @@ test("a directory workspace pushes its Git status as soon as git init runs in it
 }, 30_000);
 
 test("a workspace with no project pushes its Git status as soon as git init runs in it", async () => {
-  const ramblaHomeRoot = realpathSync(
-    mkdtempSync(path.join(os.tmpdir(), "rambla-no-project-git-")),
-  );
-  cleanupPaths.add(ramblaHomeRoot);
-  const daemon = await createTestRamblaDaemon({ ramblaHomeRoot, cleanup: false });
+  const daemon = await createTestRamblaDaemon();
   cleanupDaemons.add(daemon);
   const client = await connectStatusObserver(daemon);
 

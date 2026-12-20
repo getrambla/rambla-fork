@@ -2,11 +2,11 @@ import { afterEach, describe, expect, test } from "vitest";
 import pino from "pino";
 import net from "node:net";
 import path from "node:path";
-import os from "node:os";
-import { mkdtemp, rm } from "node:fs/promises";
 import { Writable } from "node:stream";
 import { spawn } from "node:child_process";
 
+import { waitForProcessExit } from "../../test-utils/process-probe.js";
+import { createTempDir } from "../../test-utils/temp-dir.js";
 import { generateLocalPairingOffer } from "../pairing-offer.js";
 import { createTestRamblaDaemon } from "../test-utils/rambla-daemon.js";
 
@@ -122,7 +122,8 @@ describe("ConnectionOfferV2 (daemon E2E)", () => {
   test("persists serverId and daemon keypair across daemon restarts", async () => {
     process.env.RAMBLA_PRIMARY_LAN_IP = "192.168.1.12";
 
-    const tempHomeRoot = await mkdtemp(path.join(os.tmpdir(), "rambla-offer-home-"));
+    const tempHomeRoot = await createTempDir("rambla-offer-home-");
+    const workDir = await createTempDir("rambla-offer-work-");
 
     const { logger: logger1 } = createCapturingLogger();
     const daemon1 = await createTestRamblaDaemon({
@@ -130,12 +131,15 @@ describe("ConnectionOfferV2 (daemon E2E)", () => {
       logger: logger1,
       relayEnabled: true,
       ramblaHomeRoot: tempHomeRoot,
+      workDir,
       cleanup: false,
     });
 
-    let staticDir1: string | null = daemon1.workDir;
-    let staticDir2: string | null = null;
-
+    let offer1: {
+      serverId: string;
+      daemonPublicKeyB64: string;
+      relay: { endpoint: string };
+    };
     try {
       const offerUrl1 = await getPairingOfferUrl({
         ramblaHome: daemon1.ramblaHome,
@@ -144,61 +148,51 @@ describe("ConnectionOfferV2 (daemon E2E)", () => {
         relayPublicEndpoint: daemon1.config.relayPublicEndpoint,
         appBaseUrl: daemon1.config.appBaseUrl,
       });
-      const offer1 = decodeOfferFromFragmentUrl(offerUrl1) as {
+      offer1 = decodeOfferFromFragmentUrl(offerUrl1) as {
+        serverId: string;
+        daemonPublicKeyB64: string;
+        relay: { endpoint: string };
+      };
+    } finally {
+      await daemon1.close();
+    }
+
+    const { logger: logger2 } = createCapturingLogger();
+    const daemon2 = await createTestRamblaDaemon({
+      listen: "0.0.0.0",
+      logger: logger2,
+      relayEnabled: true,
+      ramblaHomeRoot: tempHomeRoot,
+      workDir,
+      cleanup: false,
+    });
+
+    try {
+      const offerUrl2 = await getPairingOfferUrl({
+        ramblaHome: daemon2.ramblaHome,
+        relayEnabled: daemon2.config.relayEnabled,
+        relayEndpoint: daemon2.config.relayEndpoint,
+        relayPublicEndpoint: daemon2.config.relayPublicEndpoint,
+        appBaseUrl: daemon2.config.appBaseUrl,
+      });
+      const offer2 = decodeOfferFromFragmentUrl(offerUrl2) as {
         serverId: string;
         daemonPublicKeyB64: string;
         relay: { endpoint: string };
       };
 
-      await daemon1.close();
-
-      const { logger: logger2 } = createCapturingLogger();
-      const daemon2 = await createTestRamblaDaemon({
-        listen: "0.0.0.0",
-        logger: logger2,
-        relayEnabled: true,
-        ramblaHomeRoot: tempHomeRoot,
-        cleanup: false,
-      });
-      staticDir2 = daemon2.workDir;
-
-      try {
-        const offerUrl2 = await getPairingOfferUrl({
-          ramblaHome: daemon2.ramblaHome,
-          relayEnabled: daemon2.config.relayEnabled,
-          relayEndpoint: daemon2.config.relayEndpoint,
-          relayPublicEndpoint: daemon2.config.relayPublicEndpoint,
-          appBaseUrl: daemon2.config.appBaseUrl,
-        });
-        const offer2 = decodeOfferFromFragmentUrl(offerUrl2) as {
-          serverId: string;
-          daemonPublicKeyB64: string;
-          relay: { endpoint: string };
-        };
-
-        expect(offer2.serverId).toBe(offer1.serverId);
-        expect(offer2.daemonPublicKeyB64).toBe(offer1.daemonPublicKeyB64);
-        expect(offer2.relay.endpoint).toBe(offer1.relay.endpoint);
-      } finally {
-        await daemon2.close();
-      }
+      expect(offer2.serverId).toBe(offer1.serverId);
+      expect(offer2.daemonPublicKeyB64).toBe(offer1.daemonPublicKeyB64);
+      expect(offer2.relay.endpoint).toBe(offer1.relay.endpoint);
     } finally {
-      await rm(tempHomeRoot, { recursive: true, force: true });
-      if (staticDir1) {
-        await rm(staticDir1, { recursive: true, force: true });
-        staticDir1 = null;
-      }
-      if (staticDir2) {
-        await rm(staticDir2, { recursive: true, force: true });
-        staticDir2 = null;
-      }
+      await daemon2.close();
     }
   });
 
   test("respects --no-relay (CLI) by not emitting a pairing offer", async () => {
     process.env.RAMBLA_PRIMARY_LAN_IP = "192.168.1.12";
 
-    const tempHome = await mkdtemp(path.join(os.tmpdir(), "rambla-offer-e2e-"));
+    const tempHome = await createTempDir("rambla-offer-e2e-");
     const port = await getAvailablePort();
 
     const serverRoot = path.resolve(import.meta.dirname, "../../..");
@@ -224,7 +218,6 @@ describe("ConnectionOfferV2 (daemon E2E)", () => {
     try {
       const sawListeningLog = await new Promise<boolean>((resolve, reject) => {
         const timeout = setTimeout(() => {
-          proc.kill();
           reject(new Error("timed out waiting for server listening log"));
         }, 15000);
 
@@ -264,8 +257,10 @@ describe("ConnectionOfferV2 (daemon E2E)", () => {
         cause: err,
       });
     } finally {
-      proc.kill();
-      await rm(tempHome, { recursive: true, force: true });
+      if (proc.exitCode === null && proc.signalCode === null) {
+        proc.kill();
+      }
+      await waitForProcessExit({ kind: "child-process", child: proc });
     }
   }, 30000);
 });
