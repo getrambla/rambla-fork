@@ -21,8 +21,8 @@ test("bridge preserves tool failure messages and classifies invalid requests as 
   const ramblaHome = await mkdtemp(path.join(tmpdir(), "rambla-7045-"));
   const logger = createTestLogger();
   const providerSnapshotManager = new ProviderSnapshotManager({ logger });
-  const agentManager = new AgentManager({ logger });
   const agentStorage = new AgentStorage(ramblaHome, logger);
+  const agentManager = new AgentManager({ logger, registry: agentStorage });
   const unused = async (): Promise<never> => {
     throw new Error("Unexpected workspace or agent creation");
   };
@@ -197,7 +197,7 @@ test("bridge preserves tool failure messages and classifies invalid requests as 
       issues: expect.arrayContaining([
         expect.objectContaining({
           path: ["provider"],
-          message: expect.stringContaining("provider/model"),
+          message: expect.stringContaining("<provider>/<model>"),
         }),
       ]),
     });
