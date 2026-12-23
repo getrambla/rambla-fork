@@ -8,6 +8,7 @@ import { createRootLogger } from "./logger.js";
 import type { DaemonLifecycleIntent } from "./bootstrap.js";
 import { getProcessDiagnostics } from "./process-diagnostics.js";
 import { publishWorkerOwnerEndpoint } from "./worker-owner-endpoint.js";
+import { startThreadpoolAndDropDefaultSize } from "./daemon-threadpool.js";
 
 process.title = "Rambla Daemon";
 
@@ -141,6 +142,8 @@ function applyCliFlagOverrides(config: ReturnType<typeof loadConfig>): void {
 }
 
 async function main() {
+  // First, so nothing spawns or copies process.env while Rambla's size is still in it.
+  await startThreadpoolAndDropDefaultSize();
   const { ramblaHome, logger, config } = bootstrapFromEnvironment();
   for (const variable of initializeEnvironmentProxy()) {
     writeWorkerLifecycleLog(ramblaHome, "Ignoring invalid or unsupported HTTP proxy variable", {

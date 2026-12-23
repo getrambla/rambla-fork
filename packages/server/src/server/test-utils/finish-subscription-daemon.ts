@@ -31,7 +31,12 @@ const daemon = await createTestRamblaDaemon({
       String(prompt).includes("HOLD_CHILD") ? held.promise : Promise.resolve(),
   }),
 });
-process.send({ port: daemon.port, ramblaHome: daemon.ramblaHome, cwd: daemon.workDir });
+process.send({
+  port: daemon.port,
+  ramblaHome: daemon.ramblaHome,
+  cwd: daemon.workDir,
+  ownerEndpoint: daemon.ownerEndpoint,
+});
 process.on("message", (message) => {
   if (message === "finish") held.resolve();
   if (message === "release-resume") resumeReleased.resolve();

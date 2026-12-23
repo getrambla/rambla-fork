@@ -136,7 +136,6 @@ import {
 } from "./agent/timeline/index.js";
 import { openDaemonDatabase, type DaemonDatabase } from "./database/index.js";
 import { AgentStorage } from "./agent/agent-storage.js";
-import { attachAgentStoragePersistence } from "./persistence-hooks.js";
 import { createAgentMcpServer, createRamblaMcpServer } from "./agent/mcp-server.js";
 import { AccessService, accessSchema } from "./access/index.js";
 import { mcpServerSchema, RamblaMcpServer } from "./mcp-server/index.js";
@@ -1345,11 +1344,6 @@ async function assembleRamblaDaemon({
     pluginRuntime.observeUsage(agentId, observation),
   );
 
-  const detachAgentStoragePersistence = attachAgentStoragePersistence(
-    logger,
-    agentManager,
-    agentStorage,
-  );
   await agentStorage.initialize();
   const restartRecovery = createRestartRecovery({
     storage: agentStorage,
@@ -2634,7 +2628,6 @@ async function assembleRamblaDaemon({
         shutdownFlushTimedOut = true;
         logger.warn({ err: error }, "Agent shutdown tasks did not finish before provider shutdown");
       });
-      detachAgentStoragePersistence();
       await agentStorage.flush().catch(() => undefined);
       await agentProviderRuntime.shutdown();
       if (shutdownFlushTimedOut) {
