@@ -3,6 +3,7 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
+import { DirectoryFieldValueSchema } from "@getrambla/plugin/server/provider";
 import type {
   ProviderInstanceHooks,
   ProviderRegistration,
@@ -26,8 +27,11 @@ describe("provider snapshot manager instances", () => {
   function hooks(overrides: Partial<ProviderInstanceHooks> = {}): ProviderInstanceHooks {
     return {
       instanceSettings: {
-        schema: z.object({}),
-        fields: [{ type: "secret", key: "apiKey", label: "API key", required: true }],
+        schema: z.object({ config: DirectoryFieldValueSchema.optional() }),
+        fields: [
+          { type: "directory", key: "config", label: "Config" },
+          { type: "secret", key: "apiKey", label: "API key", required: true },
+        ],
       },
       resolveInstance: (ctx) => ({
         env: { INSTANCE_KEY: ctx.secrets.apiKey ?? "" },
@@ -57,7 +61,7 @@ describe("provider snapshot manager instances", () => {
 
   function useInstance(base = "inst", label = "Work") {
     manager.applyMutableProviderConfig({
-      work: { extends: base, label, instanceDir: true },
+      work: { extends: base, label, instanceSettings: { config: { mode: "managed" } } },
     });
   }
 
@@ -100,7 +104,7 @@ describe("provider snapshot manager instances", () => {
       error: expect.stringContaining("apiKey"),
       instanceSettings: { secretStatus: { apiKey: false } },
     });
-    expect(entry?.instanceSettings?.fields.map((field) => field.key)).toEqual(["apiKey"]);
+    expect(entry?.instanceSettings?.fields.map((field) => field.key)).toEqual(["config", "apiKey"]);
   });
 
   test("usage discovery sees the instance's env, and skips an instance that cannot resolve", async () => {
@@ -139,7 +143,7 @@ describe("provider snapshot manager instances", () => {
     expect(before).toMatchObject({
       id: "work",
       label: "Work",
-      instanceDir: path.join(home, "providers", "work"),
+      managedDirPath: path.join(home, "providers", "work"),
     });
     expect(renamed).toMatchObject({ id: "work", label: "Client" });
   });
@@ -149,16 +153,23 @@ describe("provider snapshot manager instances", () => {
       plugin(
         "inst",
         hooks({
-          instanceSettings: { schema: z.object({}), fields: [] },
-          resolveInstance: ({ instanceDir }) => ({
-            env: instanceDir ? { INSTANCE_HOME: instanceDir } : {},
+          instanceSettings: {
+            schema: z.object({ config: DirectoryFieldValueSchema.optional() }),
+            fields: [{ type: "directory", key: "config", label: "Config" }],
+          },
+          resolveInstance: ({ directories: { config } }) => ({
+            env: config ? { INSTANCE_HOME: config.path } : {},
           }),
         }),
       ),
     ]);
     manager.applyMutableProviderConfig({
       preset: { extends: "inst", label: "Preset" },
-      folder: { extends: "inst", label: "Folder", instanceDir: true },
+      folder: {
+        extends: "inst",
+        label: "Folder",
+        instanceSettings: { config: { mode: "managed" } },
+      },
       keyed: { extends: "inst", label: "Keyed", env: { INSTANCE_KEY: "sk" } },
     });
 
@@ -302,7 +313,7 @@ describe("provider snapshot manager instances", () => {
     await expect(client.checkAvailability?.()).resolves.toMatchObject({ status: "available" });
 
     manager.applyMutableProviderConfig({
-      work: { extends: "inst", label: "Work", instanceDir: true },
+      work: { extends: "inst", label: "Work", instanceSettings: { config: { mode: "managed" } } },
       other: { extends: "inst", label: "Other" },
     });
 
@@ -496,8 +507,8 @@ describe("provider snapshot manager instances", () => {
       if (publishedEntry("peer", current)?.status === "error") peerFailed.resolve();
     });
     manager.applyMutableProviderConfig({
-      work: { extends: "inst", label: "Work", instanceDir: true },
-      peer: { extends: "inst", label: "Peer", instanceDir: true },
+      work: { extends: "inst", label: "Work", instanceSettings: { config: { mode: "managed" } } },
+      peer: { extends: "inst", label: "Peer", instanceSettings: { config: { mode: "managed" } } },
     });
     const listed = workEntry();
 
@@ -600,8 +611,7 @@ describe("provider snapshot manager instances", () => {
         work: {
           extends: "inst",
           label: "Work",
-          instanceDir: true,
-          instanceSettings: { baseUrl: "https://llm.example.test" },
+          instanceSettings: { config: { mode: "managed" }, baseUrl: "https://llm.example.test" },
         },
       }),
     );
@@ -643,14 +653,16 @@ describe("provider snapshot manager instances", () => {
 
     const codex = (await manager.listProviders({ wait: true })).find((e) => e.provider === "codex");
 
-    expect(codex?.instanceSettings?.fields.map((field) => field.key)).toEqual(["apiKey"]);
+    expect(codex?.instanceSettings?.fields.map((field) => field.key)).toEqual(["config", "apiKey"]);
   });
 
   test("an instance offers its sign-in command once it can resolve", async () => {
     manager.replacePluginProviders([
       plugin(
         "inst",
-        hooks({ signInCommand: (ctx) => [`TOOL_HOME=${ctx.instanceDir}`, "tool", "login"] }),
+        hooks({
+          signInCommand: (ctx) => [`TOOL_HOME=${ctx.directories.config?.path}`, "tool", "login"],
+        }),
       ),
     ]);
     useInstance();
@@ -686,8 +698,11 @@ describe("provider snapshot manager instances", () => {
         "inst",
         hooks({
           instanceSettings: {
-            schema: z.object({}),
-            fields: [{ type: "secret", key: "apiKey", label: "API key" }],
+            schema: z.object({ config: DirectoryFieldValueSchema.optional() }),
+            fields: [
+              { type: "directory", key: "config", label: "Config" },
+              { type: "secret", key: "apiKey", label: "API key" },
+            ],
           },
         }),
       ),
@@ -760,13 +775,21 @@ describe("built-in Claude and Codex instances", () => {
   });
   const instances = () => ({
     ...configured(),
-    "claude-work": { extends: "claude", label: "Claude (Work)", instanceDir: true as const },
+    "claude-work": {
+      extends: "claude",
+      label: "Claude (Work)",
+      instanceSettings: { configDir: { mode: "managed" } },
+    },
     "claude-zai": {
       extends: "claude",
       label: "Claude (Z.AI)",
-      instanceSettings: { authMode: "api_key", baseUrl: "https://api.z.ai/api/anthropic" },
+      instanceSettings: { credentialSource: "api_key", baseUrl: "https://api.z.ai/api/anthropic" },
     },
-    "codex-work": { extends: "codex", label: "Codex (Work)", instanceDir: true as const },
+    "codex-work": {
+      extends: "codex",
+      label: "Codex (Work)",
+      instanceSettings: { codexHome: { mode: "managed" } },
+    },
   });
 
   const settles = { timeout: 10_000 };
@@ -816,18 +839,20 @@ describe("built-in Claude and Codex instances", () => {
       secretStatus: { apiKey: false, oauthToken: false },
     });
     expect(claude.instanceSettings?.fields.map((field) => field.key)).toEqual([
-      "authMode",
-      "baseUrl",
+      "configDir",
+      "shareStaticConfig",
+      "credentialSource",
       "apiKey",
       "oauthToken",
-      "shareStaticConfig",
+      "baseUrl",
     ]);
     expect(codex.instanceSettings).toMatchObject({ values: {}, secretStatus: { apiKey: false } });
     expect(codex.instanceSettings?.fields.map((field) => field.key)).toEqual([
-      "authMode",
-      "baseUrl",
-      "apiKey",
+      "codexHome",
       "shareStaticConfig",
+      "credentialSource",
+      "apiKey",
+      "baseUrl",
     ]);
     expect(claude.signInCommand).toBeUndefined();
     expect(codex.signInCommand).toBeUndefined();
@@ -855,7 +880,7 @@ describe("built-in Claude and Codex instances", () => {
     const listed = await entries();
 
     expect(listed["claude-zai"].instanceSettings).toMatchObject({
-      values: { authMode: "api_key", baseUrl: "https://api.z.ai/api/anthropic" },
+      values: { credentialSource: "api_key", baseUrl: "https://api.z.ai/api/anthropic" },
       secretStatus: { apiKey: true },
     });
     const { clients } = manager.getAgentManagerProviderState();

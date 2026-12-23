@@ -43,3 +43,8 @@ export {
   type PluginSvgIcon,
 } from "./icons.js";
 export type { SessionScope } from "@getrambla/protocol/session-scope";
+
+export {
+  DirectoryFieldValueSchema,
+  type DirectoryFieldValue,
+} from "@getrambla/protocol/provider-config";

@@ -313,6 +313,8 @@ export const en = {
       noClipboardImage: "No image in the current clipboard. Try pasting from your keyboard.",
       pasteImageFailed: "Failed to paste image",
       fileTooLarge: "{{fileName}} is too large (max {{size}})",
+      relayFileTooLarge:
+        "{{fileName}} is over the {{size}} relay upload limit. Use a direct or Tailscale connection for larger uploads.",
     },
     providerSwitch: {
       switchingNextMessage: "Switching to {{provider}} on next message",
@@ -2062,6 +2064,28 @@ export const en = {
     actions: {
       settings: "Settings",
     },
+    install: {
+      npm: {
+        install: "Install Rambla on your computer",
+        start: "Start it",
+        getPairingLink: "Enable the relay to get a pairing link",
+        getQrCode: "Enable the relay to get a QR code",
+      },
+      docker: {
+        run: "Set your own password, then run",
+        connect: "Use {{label}} with that password",
+        guide: "Guide",
+      },
+      desktop: {
+        label: "Desktop",
+        install: "Install the app on your computer",
+        download: "Download",
+        openSettings: "Open Settings",
+        selectHost: "Select your host",
+        pairDevice: "Choose {{label}}",
+      },
+    },
+    alreadyRunning: "Already running Rambla?",
   },
   modelSelector: {
     title: "Select provider",
@@ -2207,6 +2231,9 @@ export const en = {
       expiresDays: "Single-use · Expires in {{count}}d",
       expired: "Invite expired",
       createNew: "Create new invite",
+      joined: "{{name}} joined",
+      devicePaired: "Device paired",
+      noLongerActive: "Invite no longer active",
       createFailed: "Could not create the invite",
       noLink: "The host's address changed while the invite was created. Try again.",
     },
@@ -2495,6 +2522,7 @@ export const en = {
       hostLabel: "Host",
       fingerprintLabel: "Key fingerprint",
       relayLabel: "Relay",
+      addressLabel: "Address",
       connect: "Connect",
       savedHostLabel: "Saved host",
       replaceLogin: {
@@ -2516,6 +2544,9 @@ export const en = {
     },
     connectionMethods: {
       title: "Add connection",
+      manual: {
+        title: "Connect manually",
+      },
       direct: {
         title: "Direct connection",
         description: "Local network or VPN.",
@@ -2627,7 +2658,6 @@ export const en = {
       cameraPermissionTitle: "Camera permission",
       cameraPermissionBody: "Allow camera access to scan the pairing QR code from your daemon.",
       grantPermission: "Grant permission",
-      pairing: "Pairing...",
       unableToPair: "Unable to pair host",
       errorTitle: "Error",
     },
@@ -3234,7 +3264,6 @@ export const en = {
       removeConfirmMessage: "Its download and settings on this host are deleted.",
       removeConfirmLocalMessage: "Its settings are deleted. Its folder stays on disk.",
       states: {
-        offlineTitle: "Plugin host is offline",
         offlineDescription: "Reconnect to this host to manage its plugins.",
         updateTitle: "Update this host to manage plugins",
         sourceUpdateTitle: "Update this host to install plugins",
@@ -3670,6 +3699,7 @@ export const en = {
         moveTabRight: "Move tab right",
         moveTabUp: "Move tab up",
         moveTabDown: "Move tab down",
+        toggleMaximizePane: "Toggle maximize pane",
         closePane: "Close pane",
         newTerminal: "New terminal",
         searchFiles: "Search files",
@@ -4090,6 +4120,12 @@ export const en = {
           errorMessage: "Unable to remove host",
           localErrorMessage: "Unable to remove localhost connection",
         },
+        leave: {
+          title: "Leave host",
+          hint: "Revokes this device's access and removes its saved connections",
+          confirmMessage:
+            "Leave {{name}}? This revokes this device's access and deletes its saved connections.",
+        },
       },
     },
     providers: {
@@ -4128,7 +4164,16 @@ export const en = {
         name: "Name",
         description: "Description",
         optional: "Optional",
-        namePlaceholder: "e.g. Work",
+        namePlaceholder: "e.g. {{baseLabel}} (Work)",
+        defaultMode: "Default",
+        managedMode: "Managed",
+        customMode: "Custom",
+        managedHint: "Rambla manages this folder and removes it with the provider.",
+        folderPath: "Folder path",
+        copyField: "Copy {{label}}",
+        customHint: "Folders outside Rambla’s managed folder are kept.",
+        removeDirectory:
+          "Deletes the provider, its saved keys and any folder Rambla manages for it. Other folders are kept.",
         signInTitle: "Sign in from a terminal",
         command: "command",
         copySignInCommand: "Copy sign-in command",
@@ -4136,20 +4181,13 @@ export const en = {
         duplicateHint: "Another copy with its own settings and sign-in",
         duplicateProvider: "Duplicate a provider",
         base: "Provider",
-        separateFolder: "Separate folder",
-        separateFolderHint: "Its own sign-in and sessions, where the provider supports it",
         create: "Create",
         advanced: "Advanced",
         advancedHint: "Read from config.json",
-        on: "On",
-        off: "Off",
         launchCommand: "Launch command",
         defaultValue: "Default",
         environment: "Environment variables",
         none: "None",
-        removeHint: "Deletes it with its folder and saved keys",
-        removeMessage:
-          "This deletes the provider, its separate folder and its saved keys. It cannot be undone.",
         copyLabel: "Create a copy",
         secretRequiredTitle: "{{field}} required",
         secretRequiredDescription: "Enter the {{field}} in Settings below to finish setup.",

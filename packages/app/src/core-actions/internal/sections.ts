@@ -152,6 +152,10 @@ const SHORTCUT_SECTIONS: readonly ShortcutSectionDefinition[] = [
         actionId: "rambla/workspace.pane.move-tab.down",
         labelKey: "settings.shortcuts.help.moveTabDown",
       },
+      {
+        actionId: "rambla/workspace.pane.maximize.toggle",
+        labelKey: "settings.shortcuts.help.toggleMaximizePane",
+      },
       { actionId: "rambla/workspace.pane.close", labelKey: "settings.shortcuts.help.closePane" },
     ],
   },

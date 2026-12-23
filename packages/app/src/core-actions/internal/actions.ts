@@ -97,6 +97,11 @@ export const CORE_ACTIONS: readonly CoreActionDefinition[] = [
   { id: "rambla/workspace.pane.move-tab.right", title: "Move tab right", context: "workspace" },
   { id: "rambla/workspace.pane.move-tab.up", title: "Move tab up", context: "workspace" },
   { id: "rambla/workspace.pane.move-tab.down", title: "Move tab down", context: "workspace" },
+  {
+    id: "rambla/workspace.pane.maximize.toggle",
+    title: "Toggle maximize pane",
+    context: "workspace",
+  },
   { id: "rambla/workspace.pane.close", title: "Close pane", context: "workspace" },
 
   // Composer
