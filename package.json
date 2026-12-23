@@ -1,6 +1,6 @@
 {
   "name": "rambla",
-  "version": "0.22.3",
+  "version": "0.22.4",
   "private": true,
   "description": "Rambla: voice-controlled development environment for local AI coding agents",
   "keywords": [
