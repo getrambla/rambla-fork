@@ -10,7 +10,6 @@ import {
   archiveAgentCommand,
   cancelAgentRunCommand,
   detachAgentCommand,
-  setAgentModeCommand,
   updateAgentCommand,
   type LifecycleAgentSnapshot,
   type LifecycleAgentManager,
@@ -42,7 +41,6 @@ class FakeLifecycleAgentManager implements LifecycleAgentManager {
   }> = [];
   readonly labelUpdates: Array<{ agentId: string; labels: Record<string, string> }> = [];
   readonly notifiedAgentIds: string[] = [];
-  readonly modeUpdates: Array<{ agentId: string; modeId: string }> = [];
   readonly detachedAgentIds: string[] = [];
   inFlightAgentIds = new Set<string>();
   readonly settledDuringCancellationAgentIds = new Set<string>();
@@ -119,11 +117,6 @@ class FakeLifecycleAgentManager implements LifecycleAgentManager {
 
   notifyAgentState(agentId: string): void {
     this.notifiedAgentIds.push(agentId);
-  }
-
-  async setAgentMode(agentId: string, modeId: string) {
-    this.modeUpdates.push({ agentId, modeId });
-    return null;
   }
 
   async updateAgentMetadata(
@@ -291,17 +284,6 @@ describe("agent lifecycle commands", () => {
       previousParentAgentId: null,
       record: storedAgent("agent-1"),
     });
-  });
-
-  test("sets an agent mode and returns the accepted mode", async () => {
-    const storage = new FakeLifecycleAgentStorage();
-    const manager = new FakeLifecycleAgentManager(storage);
-
-    await expect(
-      setAgentModeCommand({ agentManager: manager }, { agentId: "agent-1", modeId: "plan" }),
-    ).resolves.toEqual({ modeId: "plan", notice: null });
-
-    expect(manager.modeUpdates).toEqual([{ agentId: "agent-1", modeId: "plan" }]);
   });
 });
 

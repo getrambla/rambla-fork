@@ -62,11 +62,7 @@ import {
 } from "../discovery-projections.js";
 import { summarizeAgentActivity } from "../activity-curator.js";
 import type { AgentStorage, StoredAgentRecord } from "../agent-storage.js";
-import {
-  AgentNotFoundError,
-  ensureUnarchivedAgentLoaded,
-  loadAgentHistory,
-} from "../agent-loading.js";
+import { AgentNotFoundError, loadAgentHistory } from "../agent-loading.js";
 import { isStoredAgentProviderAvailable } from "../../persistence-hooks.js";
 import {
   killTerminalsForWorkspace,
@@ -121,7 +117,6 @@ import {
   archiveAgentCommand,
   cancelAgentRunCommand,
   closeAgentCommand,
-  setAgentModeCommand,
   updateAgentCommand,
 } from "../lifecycle-command.js";
 import type { ForgeService } from "../../../services/forge-service.js";
@@ -642,7 +637,14 @@ function resolveScheduleUpdateExpiresAt(input: ScheduleUpdateToolInput): string 
   return undefined;
 }
 
-function buildScheduleUpdateInput(input: ScheduleUpdateToolInput): UpdateScheduleInput {
+function resolveScheduleCwd(baseCwd: string, cwd: string): string {
+  return resolvePathFromBase(baseCwd, cwd.trim());
+}
+
+function buildScheduleUpdateInput(
+  input: ScheduleUpdateToolInput,
+  getBaseCwd: () => string,
+): UpdateScheduleInput {
   const cadence = resolveScheduleUpdateCadence(input);
   const expiresAt = resolveScheduleUpdateExpiresAt(input);
   const providerModelPatch = resolveScheduleUpdateProviderAndModel({
@@ -653,7 +655,7 @@ function buildScheduleUpdateInput(input: ScheduleUpdateToolInput): UpdateSchedul
     ...(providerModelPatch.provider !== undefined ? { provider: providerModelPatch.provider } : {}),
     ...(providerModelPatch.model !== undefined ? { model: providerModelPatch.model } : {}),
     ...(input.mode !== undefined ? { modeId: input.mode } : {}),
-    ...(input.cwd !== undefined ? { cwd: input.cwd } : {}),
+    ...(input.cwd !== undefined ? { cwd: resolveScheduleCwd(getBaseCwd(), input.cwd) } : {}),
     ...(input.archiveOnFinish !== undefined ? { archiveOnFinish: input.archiveOnFinish } : {}),
   };
 
@@ -797,17 +799,6 @@ function createToolCatalog(
   function agentSubscriptions(): AgentSubscriptions {
     if (!options.agentSubscriptions) throw new Error("Agent subscriptions are not configured");
     return options.agentSubscriptions();
-  }
-  /** Settings apply to a running session, so a stored agent is resumed first, as the app does. */
-  async function loadAgentForSettings(agentId: string): Promise<void> {
-    // Reject first, like the app's settings path: a call that waits out a provider switch would
-    // otherwise land on the replacement provider's session.
-    agentManager.assertSettingsMutationAllowedDuringSwitch(agentId);
-    await ensureUnarchivedAgentLoaded(agentId, {
-      agentManager,
-      agentStorage,
-      logger: childLogger,
-    });
   }
   async function resolveToolAgentId(requestedId: string): Promise<string> {
     const trimmed = requestedId.trim();
@@ -1258,7 +1249,7 @@ function createToolCatalog(
     }
     return {
       provider: resolvedProvider,
-      cwd: params?.cwd?.trim() ? expandUserPath(params.cwd) : callerAgent.cwd,
+      cwd: params?.cwd?.trim() ? resolveScheduleCwd(callerAgent.cwd, params.cwd) : callerAgent.cwd,
       ...(callerAgent.currentModeId && callerAgent.provider === resolvedProvider
         ? {
             modeId: callerAgent.currentModeId,
@@ -3155,25 +3146,16 @@ function createToolCatalog(
         modeId: settings?.modeId,
         featurePatch: settings?.features,
       });
-      const hasRuntimeSettings =
-        settings?.modeId !== undefined ||
-        settings?.model !== undefined ||
-        settings?.thinkingOptionId !== undefined ||
-        Boolean(settings?.features);
-      if (hasRuntimeSettings) {
-        await loadAgentForSettings(agentId);
-      }
-      if (settings?.modeId !== undefined) {
-        await agentManager.setAgentMode(agentId, settings.modeId);
-      }
-      if (settings?.model !== undefined) {
-        await agentManager.setAgentModel(agentId, settings.model);
-      }
-      if (settings?.thinkingOptionId !== undefined) {
-        await agentManager.setAgentThinkingOption(agentId, settings.thinkingOptionId);
-      }
-      if (settings?.features) {
-        await agentManager.setAgentOptions(agentId, settings.features);
+      const configPatch = {
+        ...(settings?.model !== undefined ? { modelId: settings.model } : {}),
+        ...(settings?.modeId !== undefined ? { modeId: settings.modeId } : {}),
+        ...(settings?.thinkingOptionId !== undefined
+          ? { thinkingOptionId: settings.thinkingOptionId }
+          : {}),
+        ...(settings?.features ? { options: settings.features } : {}),
+      };
+      if (Object.keys(configPatch).length > 0) {
+        await agentManager.applyAgentConfig(agentId, configPatch);
       }
 
       await updateAgentCommand({ agentManager }, { agentId, name, labels });
@@ -3991,7 +3973,9 @@ function createToolCatalog(
       }
 
       await requireScheduleTarget(input.id, "new-agent");
-      const schedule = await scheduleService.update(buildScheduleUpdateInput(input));
+      const schedule = await scheduleService.update(
+        buildScheduleUpdateInput(input, () => resolveCallerAgent()?.cwd ?? process.cwd()),
+      );
 
       return {
         content: [],
@@ -4278,11 +4262,10 @@ function createToolCatalog(
     async ({ agentId: requestedAgentId, modeId }) => {
       const agentId = await resolveToolAgentId(requestedAgentId);
       await callerPolicy.assertSelfWithinCeiling({ agentId, modeId });
-      await loadAgentForSettings(agentId);
-      const result = await setAgentModeCommand({ agentManager }, { agentId, modeId });
+      await agentManager.applyAgentConfig(agentId, { modeId });
       return {
         content: [],
-        structuredContent: ensureValidJson({ success: true, newMode: result.modeId }),
+        structuredContent: ensureValidJson({ success: true, newMode: modeId }),
       };
     },
   );

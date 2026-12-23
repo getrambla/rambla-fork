@@ -285,6 +285,19 @@ describe("rambla config file substrate", () => {
     });
   });
 
+  it("reads a config saved with a UTF-8 byte order mark", async () => {
+    writeFileSync(join(tempDir, "rambla.json"), '\uFEFF{"worktree":{"setup":"npm ci"}}\n');
+
+    expect(await store.readForEdit(tempDir)).toMatchObject({
+      ok: true,
+      config: { worktree: { setup: "npm ci" } },
+    });
+    expect(await store.read(tempDir)).toMatchObject({
+      ok: true,
+      config: { worktree: { setup: ["npm ci"] } },
+    });
+  });
+
   it("preserves raw lifecycle string and array forms with a revision token", async () => {
     writeFileSync(
       join(tempDir, "rambla.json"),

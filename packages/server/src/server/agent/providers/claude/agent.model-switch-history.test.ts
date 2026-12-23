@@ -171,7 +171,7 @@ test("Reload agent still matches Rambla's turns after the model was switched in 
   );
   try {
     await manager.runAgent(agentId, "second");
-    await manager.setAgentModel(agentId, "claude-sonnet-5-5");
+    await manager.applyAgentConfig(agentId, { modelId: "claude-sonnet-5-5" });
     await manager.runAgent(agentId, "third");
 
     // Reload agent: reopen the session from disk, then compare its history with Rambla's.
