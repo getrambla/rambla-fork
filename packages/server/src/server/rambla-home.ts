@@ -12,7 +12,7 @@ function expandHomeDir(input: string): string {
 }
 
 export function resolveRamblaHome(env: NodeJS.ProcessEnv = process.env): string {
-  const raw = env.RAMBLA_HOME ?? "~/.rambla";
-  const resolved = path.resolve(expandHomeDir(raw));
-  return resolved;
+  // A blank value counts as unset: path.resolve("") is the working directory.
+  const configured = env.RAMBLA_HOME?.trim() ? env.RAMBLA_HOME : "~/.rambla";
+  return path.resolve(expandHomeDir(configured));
 }

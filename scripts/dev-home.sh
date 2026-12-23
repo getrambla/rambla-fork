@@ -44,7 +44,8 @@ resolve_dev_daemon_endpoint() {
 }
 
 configure_dev_rambla_home() {
-  if [ -n "${RAMBLA_HOME:-}" ]; then
+  # A blank value counts as unset, as it does in the daemon's home resolver.
+  if [[ "${RAMBLA_HOME:-}" =~ [^[:space:]] ]]; then
     export RAMBLA_HOME
     if [ -n "${RAMBLA_DEV_SEED_HOME:-}" ]; then
       seed_worktree_rambla_home "$RAMBLA_HOME"

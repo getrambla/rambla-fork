@@ -53,6 +53,7 @@ than downloading a published desktop release.
 
 `RAMBLA_HOME` is the directory that holds runtime state (agents, worktrees, workspace config, sockets, daemon log). Resolution rules:
 
+- An empty or whitespace-only value counts as unset.
 - The **server itself** (e.g. when launched by the desktop app or `npm run start`) defaults to `~/.rambla` (see `packages/server/src/server/rambla-home.ts`).
 - **Repo dev scripts** default to `$ROOT/.dev/rambla-home`, where `$ROOT` is the current checkout or worktree root. This keeps all dev state scoped to the checkout instead of the packaged desktop app.
 - **`npm run cli -- ...`** runs through the same dev-home wrapper as the dev scripts, so the in-repo CLI automatically targets the current checkout's `.dev/rambla-home` and configured dev daemon endpoint.
@@ -677,27 +678,24 @@ default; pass `--server <server-id>` when targeting another server.
 
 ## Agent state
 
-Agent data lives at:
-
-```
-$RAMBLA_HOME/agents/{cwd-with-dashes}/{agent-id}.json
-```
+Agent records live in the `agents` table of `$RAMBLA_HOME/rambla.db`. See
+[data-model.md](data-model.md#1-agent-record).
 
 Find an agent by ID:
 
 ```bash
-find $RAMBLA_HOME/agents -name "{agent-id}.json"
+sqlite3 -readonly $RAMBLA_HOME/rambla.db "SELECT record_json FROM agents WHERE id = '{agent-id}'"
 ```
 
 Find by content:
 
 ```bash
-rg -l "some title text" $RAMBLA_HOME/agents/
+sqlite3 -readonly $RAMBLA_HOME/rambla.db "SELECT id FROM agents WHERE record_json LIKE '%some title text%'"
 ```
 
 ## Provider session files
 
-Get the session ID from the agent JSON (`persistence.sessionId`), then:
+Get the session ID from the agent record (`persistence.sessionId`), then:
 
 **Claude:**
 

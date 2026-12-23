@@ -14,6 +14,9 @@ module.exports = {
   ),
   project: { desktop: {} },
   dependencies: {
+    "@rambla/gpui-ghostty-terminal": {
+      root: path.resolve(__dirname, "../../rambla-ghostty-terminal"),
+    },
     "@rambla/gpui-masked-view": {
       root: path.resolve(__dirname, "masked-view"),
     },

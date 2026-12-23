@@ -1,4 +1,4 @@
-import { AgentStorage } from "../agent/agent-storage.js";
+import { withHomeAgentStorage } from "../test-utils/agent-storage.js";
 import { createTempDir, createTempDirSync } from "../../test-utils/temp-dir.js";
 import { createTestLogger } from "../../test-utils/test-logger.js";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
@@ -170,11 +170,8 @@ test.each([false, true])(
       await expect
         .poll(
           async () =>
-            (
-              await new AgentStorage(path.join(first.ramblaHome, "agents"), createTestLogger()).get(
-                childId,
-              )
-            )?.lastStatus,
+            (await withHomeAgentStorage(first.ramblaHome, (storage) => storage.get(childId)))
+              ?.lastStatus,
         )
         .toBe("running");
       expect(await readSavedSubscriptions(first.ramblaHome)).toHaveLength(1);
@@ -268,17 +265,13 @@ test.each([undefined, false, true])(
       await expect
         .poll(
           async () =>
-            (
-              await new AgentStorage(path.join(first.ramblaHome, "agents"), createTestLogger()).get(
-                working.id,
-              )
-            )?.lastStatus,
+            (await withHomeAgentStorage(first.ramblaHome, (storage) => storage.get(working.id)))
+              ?.lastStatus,
         )
         .toBe("running");
-      const original = await new AgentStorage(
-        path.join(first.ramblaHome, "agents"),
-        createTestLogger(),
-      ).get(working.id);
+      const original = await withHomeAgentStorage(first.ramblaHome, (storage) =>
+        storage.get(working.id),
+      );
       await client.close();
       client = undefined;
       await stopFixture(first.child, false);
@@ -291,16 +284,11 @@ test.each([undefined, false, true])(
       await expect
         .poll(
           async () =>
-            (
-              await new AgentStorage(
-                path.join(second.ramblaHome, "agents"),
-                createTestLogger(),
-              ).get(working.id)
-            )?.resumeOnStartup,
+            (await withHomeAgentStorage(second.ramblaHome, (storage) => storage.get(working.id)))
+              ?.resumeOnStartup,
           { timeout: 10000 },
         )
         .toBe(false);
-      const storage = new AgentStorage(path.join(second.ramblaHome, "agents"), createTestLogger());
       const resumePrompts = async () =>
         (await readFile(path.join(root, "all-prompts.jsonl"), "utf8"))
           .trim()
@@ -309,7 +297,9 @@ test.each([undefined, false, true])(
           .filter((entry) => entry.prompt === settings.resumePrompt);
       await expect.poll(resumePrompts).toHaveLength(enabled ? 1 : 0);
       expect((await client.fetchAgent(idle.id))?.agent.status).toBe("closed");
-      const restored = await storage.get(working.id);
+      const restored = await withHomeAgentStorage(second.ramblaHome, (storage) =>
+        storage.get(working.id),
+      );
       expect(restored?.persistence?.sessionId).toBe(original?.persistence?.sessionId);
     } finally {
       await client?.close();
@@ -337,11 +327,8 @@ test("a provider that is slow to reopen does not hold daemon startup", async () 
     await expect
       .poll(
         async () =>
-          (
-            await new AgentStorage(path.join(first.ramblaHome, "agents"), createTestLogger()).get(
-              working.id,
-            )
-          )?.lastStatus,
+          (await withHomeAgentStorage(first.ramblaHome, (storage) => storage.get(working.id)))
+            ?.lastStatus,
       )
       .toBe("running");
     await client.close();
@@ -424,8 +411,7 @@ async function createBusyAgent(client: DaemonClient, ramblaHome: string, cwd: st
   await expect
     .poll(
       async () =>
-        (await new AgentStorage(path.join(ramblaHome, "agents"), createTestLogger()).get(agent.id))
-          ?.lastStatus,
+        (await withHomeAgentStorage(ramblaHome, (storage) => storage.get(agent.id)))?.lastStatus,
       SETTLE,
     )
     .toBe("running");

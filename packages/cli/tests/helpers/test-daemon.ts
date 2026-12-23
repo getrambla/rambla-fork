@@ -172,15 +172,7 @@ async function probeDaemonReady(
 ): Promise<boolean> {
   try {
     const { exitCode } = await runRamblaCli(
-      {
-        port,
-        wsUrl: `ws://${TEST_DAEMON_HOST}:${port}`,
-        ramblaHome,
-        workDir: "",
-        process: null,
-        isReady: false,
-        stop: async () => {},
-      },
+      { ramblaHome, workDir: "" },
       viaHome
         ? ["agent", "ls", "--home", ramblaHome]
         : ["agent", "ls", "--host", `${TEST_DAEMON_HOST}:${port}`],
@@ -347,7 +339,7 @@ export async function startTestDaemon(options?: {
  * to point at the test daemon.
  */
 export async function runRamblaCli(
-  ctx: TestDaemonContext,
+  ctx: Pick<TestDaemonContext, "ramblaHome" | "workDir">,
   args: string[],
   options?: {
     timeout?: number;

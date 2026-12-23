@@ -91,6 +91,7 @@ import {
 } from "@getrambla/plugin/server/provider";
 import type { PluginLogEntry } from "@getrambla/protocol/messages";
 import { compileDirectoryPlugin } from "./compiler.js";
+import { loadBuiltinPlugin, type BuiltinPlugin } from "./builtin/index.js";
 import type { PluginRequirements, WorkspaceArchiveWarning } from "@getrambla/protocol/messages";
 import type {
   PluginProcessMessage,
@@ -345,6 +346,8 @@ interface PluginRuntimeDependencies {
   sessionHost?: PluginRamblaSessionHost;
   /** How many plugin processes may be initializing at once. */
   launchSlots?: LimitFunction;
+  /** Compiles a built-in that ships without prebuilt bundles. */
+  compileBuiltinSource?: typeof compileDirectoryPlugin;
 }
 
 // Plugin processes use the most memory while initializing, and daemons run under a memory cap.
@@ -609,15 +612,18 @@ export class PluginRuntime {
   }
 
   async startBuiltinPlugin(
-    input: { id: string; directory: string },
+    input: BuiltinPlugin,
     publishTurn: Promise<unknown> = Promise.resolve(),
   ): Promise<void> {
     if (this.plugins.has(input.id)) throw new Error(`Plugin is already running: ${input.id}`);
     this.appendLog(input.id, "stdout", "[rambla] Loading plugin");
     const directory = path.resolve(input.directory);
-    const bundles = await compileDirectoryPlugin(directory, this.daemonVersion, input.id);
+    const bundles = await loadBuiltinPlugin({
+      plugin: { id: input.id, directory },
+      version: this.daemonVersion,
+      compileSource: this.dependencies.compileBuiltinSource ?? compileDirectoryPlugin,
+    });
     const { manifest } = bundles;
-    if (!bundles.serverBundle) throw new Error(`Built-in plugin ${input.id} needs a server entry`);
     const loaded = await this.launchPlugin({
       pluginId: input.id,
       name: manifest.name ?? input.id,

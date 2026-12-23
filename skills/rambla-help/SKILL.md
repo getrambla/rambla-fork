@@ -67,7 +67,7 @@ Use these defaults on the machine where the daemon or Desktop app actually runs.
 
 - Daemon config: `~/.rambla/config.json`
 - Daemon log: `~/.rambla/daemon.log`
-- Agent state directory: `~/.rambla/agents/`
+- Agent records and timelines: `~/.rambla/rambla.db` (SQLite)
 - Default managed worktree root: `~/.rambla/worktrees/`
 - macOS desktop log: `~/Library/Logs/Rambla/main.log`
 - Linux desktop log: `~/.config/Rambla/logs/main.log`

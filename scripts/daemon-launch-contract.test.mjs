@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -27,6 +29,36 @@ function assertNoSpawnedWorkerEntrypoint(label, source) {
     `${label} must not spawn ../index.ts directly`,
   );
 }
+
+test(
+  "dev commands given a blank RAMBLA_HOME use the checkout's dev home",
+  { skip: process.platform === "win32" },
+  async () => {
+    for (const blank of ["", "   "]) {
+      const checkout = await mkdtemp(join(tmpdir(), "rambla-dev-home-"));
+      try {
+        const result = spawnSync(
+          "bash",
+          [join(repoRoot, "scripts/dev-home.sh"), "printenv", "RAMBLA_HOME"],
+          {
+            cwd: checkout,
+            env: {
+              PATH: process.env.PATH,
+              HOME: checkout,
+              RAMBLA_DEV_ROOT: checkout,
+              RAMBLA_HOME: blank,
+            },
+            encoding: "utf8",
+          },
+        );
+
+        assert.equal(result.stdout.trim(), join(checkout, ".dev", "rambla-home"), result.stderr);
+      } finally {
+        await rm(checkout, { recursive: true, force: true });
+      }
+    }
+  },
+);
 
 test("every executable daemon entrypoint enters the supervisor", async () => {
   const [

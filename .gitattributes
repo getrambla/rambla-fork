@@ -1,2 +1,3 @@
 packages/app/gpui/package-lock.json linguist-generated
 packages/app/gpui/desktop/Cargo.lock linguist-generated
+packages/rambla-ghostty-terminal/crates/rambla-ghostty-vt/Cargo.lock linguist-generated

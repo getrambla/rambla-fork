@@ -69,7 +69,6 @@ import {
 import { summarizeAgentActivity } from "../activity-curator.js";
 import type { AgentStorage, StoredAgentRecord } from "../agent-storage.js";
 import { AgentNotFoundError, loadAgentHistory } from "../agent-loading.js";
-import { isStoredAgentProviderAvailable } from "../../persistence-hooks.js";
 import {
   killTerminalsForWorkspace,
   requireActiveWorkspaceForArchive,
@@ -812,42 +811,28 @@ function createToolCatalog(
       throw new RamblaToolInputError("Agent ID cannot be empty");
     }
 
-    const liveAgents = agentManager.listAgents();
-    const liveExact = liveAgents.find((agent) => !agent.internal && agent.id === trimmed);
+    const liveAgents = agentManager.listAgents().filter((agent) => !agent.internal);
+    const liveExact = liveAgents.find((agent) => agent.id === trimmed);
     if (liveExact) {
       return liveExact.id;
     }
 
-    const storedRecords = await agentStorage.listActive({ includeArchived: true });
-    const knownIds = new Set<string>();
-    for (const agent of liveAgents) {
-      if (!agent.internal) {
-        knownIds.add(agent.id);
-      }
-    }
-    for (const record of storedRecords) {
-      if (!record.internal) {
-        knownIds.add(record.id);
-      }
-    }
-
-    if (knownIds.has(trimmed)) {
-      return trimmed;
-    }
-
     const normalized = trimmed.toLowerCase();
-    if (FULL_AGENT_UUID_PATTERN.test(trimmed)) {
-      for (const id of knownIds) {
-        if (id.toLowerCase() === normalized) {
-          return id;
-        }
-      }
+    const prefixMatches = Array.from(
+      new Set([
+        ...liveAgents
+          .map((agent) => agent.id)
+          .filter((id) => id.toLowerCase().startsWith(normalized)),
+        ...(await agentStorage.listIdsByPrefix(trimmed, { ignoreCase: true })),
+      ]),
+    );
+
+    if (prefixMatches.includes(trimmed)) {
       return trimmed;
     }
-
-    const prefixMatches = Array.from(knownIds).filter((id) =>
-      id.toLowerCase().startsWith(normalized),
-    );
+    if (FULL_AGENT_UUID_PATTERN.test(trimmed)) {
+      return prefixMatches.find((id) => id.toLowerCase() === normalized) ?? trimmed;
+    }
     if (prefixMatches.length === 1 && prefixMatches[0]) {
       return prefixMatches[0];
     }
@@ -1900,13 +1885,10 @@ function createToolCatalog(
         },
         projectLive: (agent) =>
           projectLiveAgentSnapshot({ agentManager, agentStorage, logger: childLogger }, agent),
-        projectStored: (record) => agentProjector.projectStored(record),
+        projectStored: (record, registeredProviders) =>
+          agentProjector.projectStored(record, { registeredProviders }),
         isProviderVisible: () => true,
-        isStoredProviderAvailable: (record) =>
-          isStoredAgentProviderAvailable(
-            record,
-            new Set(providerSnapshotManager.listRegisteredProviderIds()),
-          ),
+        registeredProviders: () => providerSnapshotManager.listRegisteredProviderIds(),
       });
     }
     return cachedAgentDirectory;
@@ -2647,8 +2629,7 @@ function createToolCatalog(
       targetStatus === "running" ||
       targetStatus === "initializing" ||
       targetWaitingOn > 0 ||
-      agentManager.hasPendingWakeup(agentId) ||
-      agentManager.hasPendingPermissions(agentId) ||
+      agentManager.hasPendingActivity(agentId) ||
       (options.agentMessages?.().hasPending(agentId) ?? false)
     );
   }

@@ -164,12 +164,12 @@ packages/server/src/
 │   ├── session.ts             # Per-client session state
 │   └── agent/
 │       ├── agent-manager.ts  # Agent lifecycle state machine
-│       └── agent-storage.ts  # File-backed JSON persistence
+│       └── agent-storage.ts  # Agent records in rambla.db
 ├── providers/                 # Claude, Codex, Copilot, OpenCode, Pi adapters
 ├── relay-transport.ts        # Outbound relay connection
 ```
 
-Agent state persists to `$RAMBLA_HOME/agents/{cwd-with-dashes}/{agent-id}.json`  
+Agent records persist to the `agents` table in `$RAMBLA_HOME/rambla.db`  
 Daemon logs: `$RAMBLA_HOME/daemon.log`
 
 ---
