@@ -147,6 +147,16 @@ async function leavePendingHubEnrollment(
   };
 }
 
+/** Speech starts last, so this fails a startup that has already done everything else. */
+function speechFailingToStart(): SpeechService {
+  return {
+    ...createSpeechService({ logger: pino({ level: "silent" }) }),
+    start: () => {
+      throw new Error("speech failed to start");
+    },
+  };
+}
+
 describe("rambla daemon bootstrap", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -1173,7 +1183,8 @@ describe("rambla daemon bootstrap", () => {
 
   test("a failed startup keeps the resumes it had not started for the next start", async () => {
     const ramblaHomeRoot = await mkdtemp(path.join(os.tmpdir(), "rambla-resume-rollback-"));
-    onTestFinished(() => rm(ramblaHomeRoot, { recursive: true, force: true }));
+    // The resumed agents start git here, and Windows cannot remove the folder until it exits.
+    onTestFinished(() => rm(ramblaHomeRoot, { recursive: true, force: true, maxRetries: 10 }));
     const ramblaHome = path.join(ramblaHomeRoot, ".rambla");
     const agentStoragePath = path.join(ramblaHome, "agents");
     const createdAt = "2026-07-31T00:00:00.000Z";
@@ -1202,13 +1213,6 @@ describe("rambla daemon bootstrap", () => {
     });
     // Rollback shuts providers down, which lets the resumes it interrupted finish.
     codex.shutdown = async () => loads.release();
-    const speechService: SpeechService = {
-      ...createSpeechService({ logger: pino({ level: "silent" }) }),
-      // Speech starts last, so this fails a startup that has already begun its resumes.
-      start: () => {
-        throw new Error("speech failed to start");
-      },
-    };
     const daemon = await createRamblaDaemon(
       {
         listen: "127.0.0.1:0",
@@ -1225,7 +1229,7 @@ describe("rambla daemon bootstrap", () => {
       {
         builtinPlugins: new BuiltinPluginLoader(undefined, []),
         lazyTerminalWorker: true,
-        speechService,
+        speechService: speechFailingToStart(),
         // Startup waits for this enrollment, so every resume slot is taken when it goes on.
         hubRelationshipRemote: await leavePendingHubEnrollment(ramblaHome, () => loads.entered),
       },
@@ -1241,6 +1245,88 @@ describe("rambla daemon bootstrap", () => {
     const stored = await withHomeAgentStorage(ramblaHome, (storage) => storage.listAll());
     expect(stored.filter((record) => record.resumeOnStartup)).toHaveLength(2);
   });
+
+  test.each(["a failed start", "stop"] as const)(
+    "%s waits for the checkout read under way",
+    async (ending) => {
+      const ramblaHomeRoot = await mkdtemp(path.join(os.tmpdir(), "rambla-git-teardown-"));
+      onTestFinished(() => rm(ramblaHomeRoot, { recursive: true, force: true }));
+      const ramblaHome = path.join(ramblaHomeRoot, ".rambla");
+      const createdAt = "2026-07-31T00:00:00.000Z";
+      // A stored agent gives startup a project, whose checkout it then reads in the background.
+      await withHomeAgentStorage(ramblaHome, (storage) =>
+        storage.upsert(
+          parseStoredAgentRecord({
+            id: randomUUID(),
+            provider: "codex",
+            cwd: ramblaHomeRoot,
+            createdAt,
+            updatedAt: createdAt,
+          }),
+        ),
+      );
+      const read = gate();
+      const disposal = gate();
+      const daemon = await createRamblaDaemon(
+        {
+          listen: "127.0.0.1:0",
+          ramblaHome,
+          corsAllowedOrigins: [],
+          mcpEnabled: false,
+          agentClients: createTestAgentClients(),
+          agentStoragePath: path.join(ramblaHome, "agents"),
+          relayEnabled: false,
+          appBaseUrl: "https://app.rambla.sh",
+        },
+        pino({ level: "silent" }),
+        {
+          builtinPlugins: new BuiltinPluginLoader(undefined, []),
+          lazyTerminalWorker: true,
+          reconciliationCheckouts: {
+            getCheckout: async (cwd, options) => {
+              options?.signal?.addEventListener("abort", () => disposal.enter());
+              await read.pass();
+              return {
+                cwd,
+                isGit: false,
+                currentBranch: null,
+                remoteUrl: null,
+                worktreeRoot: null,
+                isRamblaOwnedWorktree: false,
+                mainRepoRoot: null,
+              };
+            },
+          },
+          speechService:
+            ending === "stop"
+              ? createSpeechService({ logger: pino({ level: "silent" }) })
+              : speechFailingToStart(),
+        },
+      );
+      onTestFinished(async () => {
+        read.release();
+        await Promise.allSettled([daemon.stop()]);
+      });
+      await read.entered;
+
+      let ended = false;
+      const teardown = (async () => {
+        if (ending === "stop") {
+          await daemon.start();
+          await daemon.stop();
+        } else {
+          await expect(daemon.start()).rejects.toThrow("speech failed to start");
+        }
+        ended = true;
+      })();
+      // Teardown has asked for the read to stop. Give it time to finish if it is not waiting.
+      await disposal.entered;
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      expect(ended).toBe(false);
+      read.release();
+      await teardown;
+    },
+  );
 
   test("stops new connections and agent registrations before closing agents", async () => {
     const shutdown = await beginDaemonShutdownWithAgentClosing();
@@ -1894,7 +1980,6 @@ test.each(["reject", "stall"] as const)(
       },
     });
     const handle = await createTestRamblaDaemon({ agentClients: { claude, codex: peers.codex } });
-    let stopped = false;
     let run: Promise<unknown> | undefined;
     let peerRun: Promise<unknown> | undefined;
     try {
@@ -1915,7 +2000,6 @@ test.each(["reject", "stall"] as const)(
       await peerReady;
       armed = true;
       await handle.daemon.stop();
-      stopped = true;
       // Windows taskkill is forceful on the first signal; POSIX escalates after SIGTERM.
       expect(child!.exitCode !== null || child!.signalCode !== null).toBe(true);
       expect((await handle.daemon.agentStorage.get(agent.id))?.lastStatus).toBe("closed");
@@ -1928,10 +2012,8 @@ test.each(["reject", "stall"] as const)(
         child.kill("SIGKILL");
         await exited;
       }
-      if (!stopped) await handle.daemon.stop();
+      await handle.close();
       await Promise.all([run, peerRun]);
-      await rm(path.dirname(handle.ramblaHome), { recursive: true, force: true });
-      await rm(handle.workDir, { recursive: true, force: true });
     }
   },
   30_000,
