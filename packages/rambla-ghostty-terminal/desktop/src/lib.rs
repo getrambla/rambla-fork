@@ -6,6 +6,7 @@
 
 mod controller;
 mod input;
+mod menu;
 mod module;
 mod painter;
 mod screen;
@@ -15,6 +16,7 @@ mod view;
 
 use std::sync::{Arc, LazyLock};
 
+use menu::TerminalMenu;
 use module::GhosttyTerminalModule;
 use session::SessionRegistry;
 use view::TerminalView;
@@ -34,4 +36,8 @@ pub fn rn_gpui_register() {
     react_native_gpui::host_component::register_component(rambla_ghostty_terminal_view_component::<
         TerminalView,
     >());
+    react_native_gpui::extensions::register_component_renderer(
+        "RamblaGhosttyTerminalView",
+        Arc::new(TerminalMenu),
+    );
 }
