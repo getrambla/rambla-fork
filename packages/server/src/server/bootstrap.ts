@@ -149,13 +149,9 @@ import type { RamblaToolRuntimeContext } from "./agent/tools/types.js";
 import { createAgentProviderRuntime } from "./agent/provider-runtime.js";
 import { PROVIDER_BACKGROUND_REFRESH_INTERVAL_MS } from "./agent/provider-refresh-schedule.js";
 import { bootstrapWorkspaceRegistries } from "./workspace-registry-bootstrap.js";
+import { SqliteWorkspaceRegistry, workspaceRegistrySchema } from "./sqlite-workspace-registry.js";
 import { WorkspaceReconciliationService } from "./workspace-reconciliation-service.js";
-import {
-  FileBackedProjectRegistry,
-  FileBackedWorkspaceRegistry,
-  type WorkspaceArchiveContext,
-} from "./workspace-registry.js";
-import { workspaceRegistryFiles } from "./workspace-registry-storage.js";
+import { FileBackedProjectRegistry, type WorkspaceArchiveContext } from "./workspace-registry.js";
 import { CheckoutDiffManager } from "./checkout-diff-manager.js";
 import { ScheduleService } from "./schedule/service.js";
 import { DaemonConfigStore, type MutableDaemonConfig } from "./daemon-config-store.js";
@@ -175,7 +171,7 @@ import { isRamblaToolPolicyEnabled, resolveRamblaToolPolicy } from "./agent/ramb
 import { BrowserToolsBroker } from "./browser-tools/broker.js";
 import { DaemonConfigBrowserToolsPolicy } from "./browser-tools/policy.js";
 import { WorkspaceGitServiceImpl } from "./workspace-git-service.js";
-import { resolveWorkspaceIdForPath } from "./resolve-workspace-id-for-path.js";
+import { findWorkspaceIdForPath } from "./resolve-workspace-id-for-path.js";
 import {
   archivePersistedWorkspaceRecord,
   killTerminalsForWorkspace,
@@ -683,6 +679,7 @@ export async function createRamblaDaemon(
         agentSubscriptionsSchema,
         mcpServerSchema,
         accessSchema,
+        workspaceRegistrySchema,
       ],
       logger: rootLogger.child({ module: "database" }),
     });
@@ -794,6 +791,7 @@ async function assembleRamblaDaemon({
     }),
     builtinPlugins: resolveBuiltinPluginLoader(dependencies),
     settingsDirectory: path.join(config.ramblaHome, "plugin-settings"),
+    dataDirectory: path.join(config.ramblaHome, "plugin-data"),
     onRequiredPluginFailure: ({ pluginId, reason }) => {
       const message = `Required plugin "${pluginId}" stopped unexpectedly (${reason}). Stopping daemon to fail closed. Fix the plugin, or clear the required flag with "rambla plugin unrequire ${pluginId} --offline" or in config.json.`;
       logger.fatal({ pluginId, reason }, message);
@@ -842,7 +840,7 @@ async function assembleRamblaDaemon({
   });
   let boundListenTarget: ListenTarget | null = null;
   let loopbackAgentEndpoint: LoopbackAgentEndpoint | null = null;
-  let workspaceRegistry: FileBackedWorkspaceRegistry | null = null;
+  let workspaceRegistry: SqliteWorkspaceRegistry | null = null;
   const terminalManager = withTerminalCreateHook(
     await startWorkerTerminalManager({
       ramblaHome: config.ramblaHome,
@@ -1187,9 +1185,10 @@ async function assembleRamblaDaemon({
     ramblaHome: config.ramblaHome,
     worktreesRoot: config.worktreesRoot,
   });
-  const workspaceRegistryFile = workspaceRegistryFiles(config.ramblaHome);
-  workspaceRegistry = new FileBackedWorkspaceRegistry(workspaceRegistryFile.filePath, logger, {
-    legacyFilePath: workspaceRegistryFile.legacyFilePath,
+  workspaceRegistry = new SqliteWorkspaceRegistry({
+    database,
+    ramblaHome: config.ramblaHome,
+    logger,
   });
   const workspaceLabelService = createWorkspaceLabelService({
     ramblaHome: config.ramblaHome,
@@ -1332,11 +1331,18 @@ async function assembleRamblaDaemon({
       providerSnapshotManager.replacePluginProviders(pluginRuntime.getProviderRegistrations()),
     );
   };
+  const forgetWhatCredentialsProduced = (providers: readonly AgentProvider[]) => {
+    for (const provider of providers) agentManager.invalidateProviderAvailability(provider);
+    pluginRuntime.invalidateUsageForProviders(providers);
+  };
+  const unsubscribeInstanceSecrets = providerSnapshotManager.onInstanceSecretsChanged(
+    forgetWhatCredentialsProduced,
+  );
   const unsubscribeAuthenticationProviders =
     pluginRuntime.authentication?.subscribe((sourceId) => {
-      const providers = providerSnapshotManager.invalidateAuthenticationSource(sourceId);
-      for (const provider of providers) agentManager.invalidateProviderAvailability(provider);
-      pluginRuntime.invalidateUsageForProviders(providers);
+      forgetWhatCredentialsProduced(
+        providerSnapshotManager.invalidateAuthenticationSource(sourceId),
+      );
     }) ?? (() => {});
   const unsubscribePluginProviders =
     pluginRuntime.subscribeProviderRegistrations(syncPluginProviders);
@@ -1431,7 +1437,7 @@ async function assembleRamblaDaemon({
   // arrive with a worktree path and no workspaceId (old clients / CLI).
   const findWorkspaceIdForCwdExternal = async (cwd: string): Promise<string | null> => {
     // Explicit archive administration must prefer an archived exact match to an active ancestor.
-    return resolveWorkspaceIdForPath(cwd, await workspaceRegistry.listAll());
+    return findWorkspaceIdForPath(workspaceRegistry, cwd);
   };
   const ensureWorkspaceForCreateExternal = async (
     cwd: string,
@@ -2035,6 +2041,7 @@ async function assembleRamblaDaemon({
       assertAutomationAllowed: (workspaceId) =>
         assertWorkspaceAutomationAllowedForWorkspace(workspaceRegistry, workspaceId),
       getGlobalServicePorts: () => daemonConfigStore.readServicePorts(),
+      lifecycle: pluginRuntime,
     }),
     markWorkspaceArchiving,
     clearWorkspaceArchiving,
@@ -2547,6 +2554,7 @@ async function assembleRamblaDaemon({
       await ownerListener?.close().catch(() => undefined);
       ownerListener = null;
       unsubscribeAuthenticationProviders();
+      unsubscribeInstanceSecrets();
       unsubscribePluginProviders();
       unsubscribeServiceTunnelStatus();
       await mcpServer.stop().catch(() => undefined);
@@ -2585,6 +2593,7 @@ async function assembleRamblaDaemon({
       // that is still open. Plugins themselves are stopped once every session
       // they serve has been closed, further down.
       unsubscribeAuthenticationProviders();
+      unsubscribeInstanceSecrets();
       unsubscribePluginProviders();
       unsubscribeObservedUsage();
       unsubscribeRunningAgentInvalidation();

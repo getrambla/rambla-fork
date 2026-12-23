@@ -46,6 +46,7 @@ import {
   WorkspaceAutomationBlockedError,
 } from "./workspace-automation-gate.js";
 import { createTempDirSync, removeTempDirSync } from "../test-utils/temp-dir.js";
+import { workspaceReadsFromListAll } from "./test-utils/workspace-reads.js";
 
 interface LegacyCreateWorktreeTestOptions {
   branchName: string;
@@ -328,7 +329,8 @@ function createRamblaWorktreeForTest(options: {
   };
   const workspaceRegistry: WorkspaceRegistry = {
     initialize: async () => {},
-    existsOnDisk: async () => true,
+    hasPersistedState: async () => true,
+    ...workspaceReadsFromListAll,
     listAll: async () => Array.from(workspaces.values()),
     listActive: async () => Array.from(workspaces.values()).filter((w) => !w.archivedAt),
     get: async (workspaceId) => workspaces.get(workspaceId) ?? null,
@@ -542,7 +544,8 @@ describe("create-agent worktree setup boundary", () => {
     });
     const workspaceRegistry: WorkspaceRegistry = {
       initialize: async () => {},
-      existsOnDisk: async () => true,
+      hasPersistedState: async () => true,
+      ...workspaceReadsFromListAll,
       listAll: async () => Array.from(workspaces.values()),
       listActive: async () => Array.from(workspaces.values()).filter((w) => !w.archivedAt),
       get: async (workspaceId) => workspaces.get(workspaceId) ?? null,

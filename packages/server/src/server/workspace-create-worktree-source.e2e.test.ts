@@ -16,6 +16,7 @@ import { getCheckoutShortstat } from "../utils/checkout-git.js";
 import { readRamblaWorktreeMetadata } from "../utils/worktree-metadata.js";
 import { ownerRequest } from "./test-utils/owner-request.js";
 import { createTempDirSync, removeTempDirSync } from "../test-utils/temp-dir.js";
+import { readStoredWorkspaces } from "./test-utils/workspace-registry.js";
 
 // The reshaped workspace.create.request forwards its worktree `source`
 // (action/refName/branchName/githubPrNumber/worktreeSlug) into createWorktreeCore.
@@ -640,12 +641,9 @@ async function expectRestoredComparison(
     head,
   ]);
   expect((await client.getCommitFileDiff(cwd, head, "feature.txt")).file?.path).toBe("feature.txt");
-  const records = JSON.parse(
-    readFileSync(path.join(daemon.ramblaHome, "projects/workspaces.v2.json"), "utf8"),
-  );
   expect(
-    records.find((record: { workspaceId: string }) => record.workspaceId === workspace.id)
-      .baseBranch,
+    readStoredWorkspaces(daemon.ramblaHome).find((record) => record.workspaceId === workspace.id)
+      ?.baseBranch,
   ).toBe(baseRef);
   expect(
     (await client.getCheckoutDiff(cwd, { mode: "base", baseRef: conflictingRef })).error?.message,

@@ -1,6 +1,6 @@
 import type { DaemonClient } from "@getrambla/client/internal/daemon-client";
 import type { SubscribeTerminalRequest } from "@getrambla/protocol/messages";
-import type { TerminalOutputData } from "./terminal-emulator-runtime";
+import type { TerminalOutputData } from "@/components/terminal-emulator-contract";
 import { i18n } from "@/i18n/i18next";
 
 export type TerminalStreamControllerClient = Pick<

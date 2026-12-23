@@ -1,12 +1,15 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { createTestLogger } from "../../test-utils/test-logger.js";
+import type { DaemonDatabase } from "../database/index.js";
+import type { SqliteWorkspaceRegistry } from "../sqlite-workspace-registry.js";
 import {
-  createPersistedWorkspaceRecord,
-  FileBackedWorkspaceRegistry,
-} from "../workspace-registry.js";
+  createTestWorkspaceRegistry,
+  interceptDatabase,
+  openTestWorkspaceDatabase,
+} from "../test-utils/workspace-registry.js";
+import { createPersistedWorkspaceRecord } from "../workspace-registry.js";
 import { createWorkspaceLabelService, type WorkspaceLabelService } from "./index.js";
 import { writeJsonFileAtomic } from "../atomic-file.js";
 
@@ -18,15 +21,14 @@ function transactionPhase(transaction: unknown): string | undefined {
 
 describe("workspace labels", () => {
   let ramblaHome: string;
-  let registry: FileBackedWorkspaceRegistry;
+  let database: DaemonDatabase;
+  let registry: SqliteWorkspaceRegistry;
   let labels: WorkspaceLabelService;
 
   beforeEach(async () => {
     ramblaHome = await mkdtemp(join(tmpdir(), "rambla-labels-"));
-    registry = new FileBackedWorkspaceRegistry(
-      join(ramblaHome, "projects", "workspaces.json"),
-      createTestLogger(),
-    );
+    database = openTestWorkspaceDatabase();
+    registry = createTestWorkspaceRegistry({ ramblaHome, database });
     await registry.upsert(
       createPersistedWorkspaceRecord({
         workspaceId: "wks_one",
@@ -49,6 +51,7 @@ describe("workspace labels", () => {
     const path = join(ramblaHome, "projects", "workspace-labels.json");
     const valid = { name: "Review", color: "sky" };
     const saved = [valid, { name: "Urgent", color: "unsupported" }];
+    await mkdir(join(ramblaHome, "projects"), { recursive: true });
     await writeFile(path, JSON.stringify(saved));
 
     await labels.initialize();
@@ -84,10 +87,7 @@ describe("workspace labels", () => {
     expect(targetWins.label).toEqual({ name: "Needs review", color: "sky" });
     expect(updates).toHaveLength(1);
 
-    const reloaded = new FileBackedWorkspaceRegistry(
-      join(ramblaHome, "projects", "workspaces.json"),
-      createTestLogger(),
-    );
+    const reloaded = createTestWorkspaceRegistry({ ramblaHome, database });
     expect((await reloaded.get("wks_one"))?.labels).toEqual(["Needs review"]);
     const reloadedLabels = createWorkspaceLabelService({
       ramblaHome,
@@ -355,16 +355,14 @@ describe("workspace labels", () => {
 
   test("blocks when assignment persistence and rollback both fail", async () => {
     let failWrites = false;
-    const failingRegistry = new FileBackedWorkspaceRegistry(
-      join(ramblaHome, "projects", "failing-workspaces.json"),
-      createTestLogger(),
-      {
-        writeRecords: async (filePath, records) => {
+    const failingRegistry = createTestWorkspaceRegistry({
+      ramblaHome: join(ramblaHome, "failing"),
+      database: interceptDatabase(openTestWorkspaceDatabase(), {
+        beforeWrite: () => {
           if (failWrites) throw new Error("disk full");
-          await writeJsonFileAtomic(filePath, records);
         },
-      },
-    );
+      }),
+    });
     await failingRegistry.upsert(
       createPersistedWorkspaceRecord({
         workspaceId: "wks_failing",
@@ -468,21 +466,17 @@ describe("workspace labels", () => {
   });
 
   test("rolls back an interrupted compound rename after restart without publishing transient changes", async () => {
-    let workspaceWrite = 0;
     let interruptWorkspaceWrite = false;
-    const interruptedRegistry = new FileBackedWorkspaceRegistry(
-      join(ramblaHome, "projects", "interrupted-workspaces.json"),
-      createTestLogger(),
-      {
-        writeRecords: async (filePath, records) => {
-          workspaceWrite += 1;
-          if (interruptWorkspaceWrite && workspaceWrite > 2) {
-            throw new Error("process interrupted");
-          }
-          await writeJsonFileAtomic(filePath, records);
+    const home = join(ramblaHome, "interrupted");
+    const interruptedDatabase = openTestWorkspaceDatabase();
+    const interruptedRegistry = createTestWorkspaceRegistry({
+      ramblaHome: home,
+      database: interceptDatabase(interruptedDatabase, {
+        beforeWrite: () => {
+          if (interruptWorkspaceWrite) throw new Error("process interrupted");
         },
-      },
-    );
+      }),
+    });
     await interruptedRegistry.upsert(
       createPersistedWorkspaceRecord({
         workspaceId: "wks_interrupted",
@@ -495,7 +489,7 @@ describe("workspace labels", () => {
       }),
     );
     const interrupted = createWorkspaceLabelService({
-      ramblaHome,
+      ramblaHome: home,
       workspaceRegistry: interruptedRegistry,
       writeCatalog: writeJsonFileAtomic,
     });
@@ -516,12 +510,12 @@ describe("workspace labels", () => {
     expect(workspacePublications).toEqual([]);
     expect(catalogPublications).toEqual([]);
 
-    const recoveredRegistry = new FileBackedWorkspaceRegistry(
-      join(ramblaHome, "projects", "interrupted-workspaces.json"),
-      createTestLogger(),
-    );
+    const recoveredRegistry = createTestWorkspaceRegistry({
+      ramblaHome: home,
+      database: interruptedDatabase,
+    });
     const recovered = createWorkspaceLabelService({
-      ramblaHome,
+      ramblaHome: home,
       workspaceRegistry: recoveredRegistry,
     });
     await recovered.initialize();
@@ -534,19 +528,17 @@ describe("workspace labels", () => {
 
   test("aborts a pre-commit workspace write failure without publishing either surface", async () => {
     let failNextWorkspaceWrite = false;
-    const recoveringRegistry = new FileBackedWorkspaceRegistry(
-      join(ramblaHome, "projects", "recovering-workspaces.json"),
-      createTestLogger(),
-      {
-        writeRecords: async (filePath, records) => {
+    const recoveringRegistry = createTestWorkspaceRegistry({
+      ramblaHome: join(ramblaHome, "recovering"),
+      database: interceptDatabase(openTestWorkspaceDatabase(), {
+        beforeWrite: () => {
           if (failNextWorkspaceWrite) {
             failNextWorkspaceWrite = false;
             throw new Error("one interrupted write");
           }
-          await writeJsonFileAtomic(filePath, records);
         },
-      },
-    );
+      }),
+    });
     await recoveringRegistry.upsert(
       createPersistedWorkspaceRecord({
         workspaceId: "wks_recovering",
@@ -617,10 +609,7 @@ describe("workspace labels", () => {
     expect(workspacePublications).toEqual([]);
     expect(catalogPublications).toEqual([]);
 
-    const restartedRegistry = new FileBackedWorkspaceRegistry(
-      join(ramblaHome, "projects", "workspaces.json"),
-      createTestLogger(),
-    );
+    const restartedRegistry = createTestWorkspaceRegistry({ ramblaHome, database });
     const restarted = createWorkspaceLabelService({
       ramblaHome: join(ramblaHome, "commit-marker"),
       workspaceRegistry: restartedRegistry,
@@ -659,10 +648,7 @@ describe("workspace labels", () => {
     expect(workspacePublications).toEqual([]);
     expect(catalogPublications).toEqual([]);
 
-    const restartedRegistry = new FileBackedWorkspaceRegistry(
-      join(ramblaHome, "projects", "workspaces.json"),
-      createTestLogger(),
-    );
+    const restartedRegistry = createTestWorkspaceRegistry({ ramblaHome, database });
     const restarted = createWorkspaceLabelService({
       ramblaHome: join(ramblaHome, "prepared-write"),
       workspaceRegistry: restartedRegistry,
@@ -710,10 +696,7 @@ describe("workspace labels", () => {
     await registry.archive("wks_one", archivedAt);
     expect(workspacePublications).toHaveLength(1);
 
-    const restartedRegistry = new FileBackedWorkspaceRegistry(
-      join(ramblaHome, "projects", "workspaces.json"),
-      createTestLogger(),
-    );
+    const restartedRegistry = createTestWorkspaceRegistry({ ramblaHome, database });
     const restarted = createWorkspaceLabelService({
       ramblaHome: join(ramblaHome, "prepared-lost-ack"),
       workspaceRegistry: restartedRegistry,
@@ -768,10 +751,7 @@ describe("workspace labels", () => {
     loseCatalogAcknowledgement = false;
     const archivedAt = "2099-01-02T00:00:00.000Z";
     await registry.archive("wks_one", archivedAt);
-    const restartedRegistry = new FileBackedWorkspaceRegistry(
-      join(ramblaHome, "projects", "workspaces.json"),
-      createTestLogger(),
-    );
+    const restartedRegistry = createTestWorkspaceRegistry({ ramblaHome, database });
     const restarted = createWorkspaceLabelService({
       ramblaHome: join(ramblaHome, "catalog-lost-ack"),
       workspaceRegistry: restartedRegistry,
@@ -789,19 +769,19 @@ describe("workspace labels", () => {
 
   test("rolls back a durable workspace write whose acknowledgement is lost before allowing later writes", async () => {
     let loseWorkspaceAcknowledgement = false;
-    const lostAckRegistry = new FileBackedWorkspaceRegistry(
-      join(ramblaHome, "projects", "lost-ack-workspaces.json"),
-      createTestLogger(),
-      {
-        writeRecords: async (filePath, records) => {
-          await writeJsonFileAtomic(filePath, records);
+    const home = join(ramblaHome, "workspace-lost-ack");
+    const lostAckDatabase = openTestWorkspaceDatabase();
+    const lostAckRegistry = createTestWorkspaceRegistry({
+      ramblaHome: home,
+      database: interceptDatabase(lostAckDatabase, {
+        afterWrite: () => {
           if (loseWorkspaceAcknowledgement) {
             loseWorkspaceAcknowledgement = false;
             throw new Error("lost workspace acknowledgement");
           }
         },
-      },
-    );
+      }),
+    });
     await lostAckRegistry.upsert(
       createPersistedWorkspaceRecord({
         workspaceId: "wks_lost_ack",
@@ -814,7 +794,7 @@ describe("workspace labels", () => {
       }),
     );
     const workspaceLabels = createWorkspaceLabelService({
-      ramblaHome: join(ramblaHome, "workspace-lost-ack"),
+      ramblaHome: home,
       workspaceRegistry: lostAckRegistry,
     });
     await workspaceLabels.setAssignment({
@@ -839,12 +819,12 @@ describe("workspace labels", () => {
 
     const archivedAt = "2099-01-03T00:00:00.000Z";
     await lostAckRegistry.archive("wks_lost_ack", archivedAt);
-    const restartedRegistry = new FileBackedWorkspaceRegistry(
-      join(ramblaHome, "projects", "lost-ack-workspaces.json"),
-      createTestLogger(),
-    );
+    const restartedRegistry = createTestWorkspaceRegistry({
+      ramblaHome: home,
+      database: lostAckDatabase,
+    });
     const restarted = createWorkspaceLabelService({
-      ramblaHome: join(ramblaHome, "workspace-lost-ack"),
+      ramblaHome: home,
       workspaceRegistry: restartedRegistry,
     });
     await restarted.initialize();
@@ -899,10 +879,7 @@ describe("workspace labels", () => {
     expect(workspacePublications).toEqual([]);
     expect(catalogPublications).toEqual([]);
 
-    const restartedRegistry = new FileBackedWorkspaceRegistry(
-      join(ramblaHome, "projects", "workspaces.json"),
-      createTestLogger(),
-    );
+    const restartedRegistry = createTestWorkspaceRegistry({ ramblaHome, database });
     const restarted = createWorkspaceLabelService({
       ramblaHome: join(ramblaHome, "uncertain-commit-marker"),
       workspaceRegistry: restartedRegistry,
@@ -943,10 +920,7 @@ describe("workspace labels", () => {
     ).rejects.toMatchObject({ code: "workspace_label_storage_uncertain" });
     expect((await registry.get("wks_one"))?.labels).toEqual(["Urgent"]);
 
-    const restartedRegistry = new FileBackedWorkspaceRegistry(
-      join(ramblaHome, "projects", "workspaces.json"),
-      createTestLogger(),
-    );
+    const restartedRegistry = createTestWorkspaceRegistry({ ramblaHome, database });
     const restarted = createWorkspaceLabelService({
       ramblaHome: join(ramblaHome, "prepared-cleanup"),
       workspaceRegistry: restartedRegistry,
@@ -982,10 +956,7 @@ describe("workspace labels", () => {
     const archivedAt = "2099-01-01T00:00:00.000Z";
     await registry.archive("wks_one", archivedAt);
 
-    const restartedRegistry = new FileBackedWorkspaceRegistry(
-      join(ramblaHome, "projects", "workspaces.json"),
-      createTestLogger(),
-    );
+    const restartedRegistry = createTestWorkspaceRegistry({ ramblaHome, database });
     const restarted = createWorkspaceLabelService({
       ramblaHome: join(ramblaHome, "committed-cleanup"),
       workspaceRegistry: restartedRegistry,
@@ -1003,10 +974,7 @@ describe("workspace labels", () => {
       { name: "Priority", color: "red" },
     ]);
 
-    const repeatedRegistry = new FileBackedWorkspaceRegistry(
-      join(ramblaHome, "projects", "workspaces.json"),
-      createTestLogger(),
-    );
+    const repeatedRegistry = createTestWorkspaceRegistry({ ramblaHome, database });
     const repeated = createWorkspaceLabelService({
       ramblaHome: join(ramblaHome, "committed-cleanup"),
       workspaceRegistry: repeatedRegistry,

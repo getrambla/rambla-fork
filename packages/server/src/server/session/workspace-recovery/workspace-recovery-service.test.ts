@@ -26,7 +26,6 @@ import { createTestProjectConfigStore } from "../../../test-utils/project-config
 import { createWorktree, deleteRamblaWorktree } from "../../../utils/worktree.js";
 import {
   FileBackedProjectRegistry,
-  FileBackedWorkspaceRegistry,
   createPersistedProjectRecord,
   createPersistedWorkspaceRecord,
   type PersistedProjectRecord,
@@ -34,6 +33,7 @@ import {
 } from "../../workspace-registry.js";
 import { createWorkspaceProvisioningService } from "../workspace-provisioning/workspace-provisioning-service.js";
 import { createWorkspaceRecoveryService } from "./workspace-recovery-service.js";
+import { createTestWorkspaceRegistry } from "../../test-utils/workspace-registry.js";
 
 const NOW = "2026-07-11T10:12:30.752Z";
 const tempDirectories: string[] = [];
@@ -378,10 +378,10 @@ describe("recreating an archived projectless managed workspace", () => {
     const tempDir = mkdtempSync(join(tmpdir(), "rambla-managed-recovery-"));
     tempDirectories.push(tempDir);
     const ramblaHome = join(tempDir, "rambla-home");
-    const workspaceRegistry = new FileBackedWorkspaceRegistry(
-      join(ramblaHome, "workspaces.json"),
-      pino({ level: "silent" }),
-    );
+    const workspaceRegistry = createTestWorkspaceRegistry({
+      ramblaHome,
+      logger: pino({ level: "silent" }),
+    });
     const projectRegistry = new FileBackedProjectRegistry(
       join(ramblaHome, "projects.json"),
       pino({ level: "silent" }),
@@ -537,10 +537,10 @@ async function createBaseRecoveryFixture(
     archivedAt: null,
   });
   const project = createProject({ rootPath: repoDir });
-  const registry = new FileBackedWorkspaceRegistry(
-    join(tempDir, "workspaces.json"),
-    pino({ level: "silent" }),
-  );
+  const registry = createTestWorkspaceRegistry({
+    ramblaHome: tempDir,
+    logger: pino({ level: "silent" }),
+  });
   await registry.upsert(workspace);
   const service = createWorkspaceRecoveryService({
     ramblaHome,
@@ -687,10 +687,9 @@ test.each(["manual", "reconciliation"] as const)(
       await fixture.registry.archive(fixture.workspace.workspaceId, new Date().toISOString());
     }
 
-    expect(await fixture.registry.get(fixture.workspace.workspaceId)).toMatchObject({
-      branch: "feature-b",
-      head: undefined,
-    });
+    const archived = await fixture.registry.get(fixture.workspace.workspaceId);
+    expect(archived).toMatchObject({ branch: "feature-b" });
+    expect(archived?.head).toBeUndefined();
     expect(await fixture.service.inspect(fixture.workspace.workspaceId)).toMatchObject({
       branch: "feature-b",
     });
@@ -934,10 +933,10 @@ describe("recovery approval ownership for shared archived history", () => {
   async function setupSlugReuseHistory(options: { keepLatestCheckoutOnDisk: boolean }) {
     const { tempDir, repoDir } = createGitRepository();
     const ramblaHome = join(tempDir, "rambla-home");
-    const workspaceRegistry = new FileBackedWorkspaceRegistry(
-      join(ramblaHome, "workspaces.json"),
-      pino({ level: "silent" }),
-    );
+    const workspaceRegistry = createTestWorkspaceRegistry({
+      ramblaHome,
+      logger: pino({ level: "silent" }),
+    });
     const projectRegistry = new FileBackedProjectRegistry(
       join(ramblaHome, "projects.json"),
       pino({ level: "silent" }),

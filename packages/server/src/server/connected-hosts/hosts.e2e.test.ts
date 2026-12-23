@@ -232,6 +232,32 @@ test("ordinary routed APIs isolate scopes and enforce one-hop, disable and origi
 import { CLIENT_CAPS } from "@getrambla/protocol/client-capabilities";
 import { DaemonClient as LocalDaemonClient } from "../test-utils/daemon-client.js";
 
+test("a routed API reports why its origin client closed", async () => {
+  const b = await daemon();
+  const wire = await hostWire(b);
+  const a = await daemon();
+  const origin = createHostClient(`127.0.0.1:${a.port}`, {
+    clientId: crypto.randomUUID(),
+    reconnect: { enabled: false },
+    closedMessage: "The call that owned this client has ended.",
+  });
+  cleanup.push(() => origin.close());
+  await origin.connect();
+  const rambla = createRamblaApi(origin);
+  await rambla.hosts.add({ connection: wire.connection, label: "B" });
+  const remote = await rambla.hosts.client((await online(rambla)).hosts[0]!.serverId!);
+
+  await rambla.dispose();
+  await origin.close();
+
+  await expect(async () => remote.config.get()).rejects.toThrow(
+    "The call that owned this client has ended.",
+  );
+  await expect(async () => remote.hosts.list()).rejects.toThrow(
+    "The call that owned this client has ended.",
+  );
+});
+
 test("routed APIs receive archive warnings, so a non-forced archive keeps a non-empty directory", async () => {
   const b = await daemon();
   const wire = await hostWire(b);
@@ -1153,10 +1179,10 @@ test("losing a sent mutation result retains ordinary errors, identifies the dest
     source: { kind: "directory" as const, path: "/tmp" },
     workspaceId: "offline-never-created",
   };
-  const creationFailure = (await direct.rambla.workspaces
-    .create(creation)
-    .catch((error: unknown) => error)) as Error;
-  await expect(remote.workspaces.create(creation)).rejects.toThrow(creationFailure.message);
+  // Lost, not closed: with no server info the creation gate still answers for the host.
+  await expect(remote.workspaces.create(creation)).rejects.toThrow(
+    "Update the host to use caller-selected creation IDs.",
+  );
   await remote.dispose();
 });
 
@@ -1882,7 +1908,7 @@ test(
       ).toMatchObject({
         success: true,
         serverId: directory.self.serverId,
-        deliveryStatus: "queued",
+        disposition: "turn_started",
       });
       await aClient.waitForFinish(String(self.agentId), 10000);
       expect(
@@ -2046,12 +2072,13 @@ test(
     expect(task.content).toEqual([
       expect.objectContaining({
         type: "text",
-        text: expect.stringContaining('"deliveryStatus":"queued"'),
+        text: expect.stringContaining('"disposition":"turn_started"'),
       }),
     ]);
     expect(task.structuredContent).toMatchObject({
       success: true,
-      deliveryStatus: "queued",
+      disposition: "turn_started",
+      status: "running",
       serverId: bId,
     });
     // An idle recipient must not report old idle as completion of its queued task.
@@ -2066,7 +2093,10 @@ test(
       },
     });
     expect(report.isError).not.toBe(true);
-    expect(report.structuredContent).toMatchObject({ deliveryStatus: "queued", serverId: aId });
+    expect(report.structuredContent).toMatchObject({
+      disposition: "turn_started",
+      serverId: aId,
+    });
     // A CLI process can take longer than the two-second quiet window to start.
     // Exercise each delivery across windows; delivery.test.ts owns batching with a clock.
     await expect.poll(() => parentPrompts, { timeout: 10000 }).toHaveLength(1);
@@ -2087,7 +2117,10 @@ test(
         timeout: 20000,
       },
     );
-    expect(JSON.parse(cli.stdout)).toMatchObject({ status: "queued" });
+    expect(JSON.parse(cli.stdout)).toMatchObject({
+      status: "sent",
+      disposition: "turn_started",
+    });
     await expect.poll(() => parentPrompts, { timeout: 10000 }).toHaveLength(2);
     expect(parentPrompts[1]).toContain("LOCAL_CLI_REPORT");
     const receiptStates = async () => {
@@ -3037,8 +3070,8 @@ test.each([false, true])(
     });
     expect(result.isError).not.toBe(true);
     expect(result.structuredContent).toMatchObject({
-      deliveryStatus: "queued",
-      status: "closed",
+      disposition: "turn_started",
+      status: "running",
       subscribed: false,
     });
     await started.promise;

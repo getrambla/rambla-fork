@@ -13,6 +13,7 @@ import {
   type PersistedProjectRecord,
   type PersistedWorkspaceRecord,
 } from "../workspace-registry.js";
+import { readStoredWorkspaces } from "../test-utils/workspace-registry.js";
 
 const cleanupDaemons = new Set<TestRamblaDaemon>();
 const cleanupClients = new Set<DaemonClient>();
@@ -42,9 +43,8 @@ test("openProject preserves a worktree's exact-root project without rehoming it"
 
     const ramblaHome = path.join(ramblaHomeRoot, ".rambla");
     const projectsPath = path.join(ramblaHome, "projects", "projects.json");
-    // Seeded as the previous registry file; the daemon migrates it and then only writes v2.
+    // Seeded as a legacy registry file; the daemon imports it into rambla.db on start.
     const workspacesPath = path.join(ramblaHome, "projects", "workspaces.json");
-    const persistedWorkspacesPath = path.join(ramblaHome, "projects", "workspaces.v2.json");
     const timestamp = "2026-04-24T09:46:43.146Z";
 
     await mkdir(path.dirname(projectsPath), { recursive: true });
@@ -96,8 +96,7 @@ test("openProject preserves a worktree's exact-root project without rehoming it"
 
     const response = await client.openProject(worktreeRoot);
     const persistedProjects = await readRegistry<PersistedProjectRecord>(projectsPath);
-    const persistedWorkspaces =
-      await readRegistry<PersistedWorkspaceRecord>(persistedWorkspacesPath);
+    const persistedWorkspaces = readStoredWorkspaces(ramblaHome);
 
     expect(response.error).toBeNull();
     expect(response.workspace?.projectId).toBe(worktreeRoot);
