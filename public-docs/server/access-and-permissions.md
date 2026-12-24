@@ -28,12 +28,16 @@ To remove the password:
 rambla daemon set-password --remove
 ```
 
+Removing the password disconnects every client that signs in with the password alone, such as an out-of-date app. Access control stays on, so those clients cannot sign in again until you set a password. To keep a phone or another computer connected, update its app and reconnect before you remove the password. That gives the device its own key.
+
+The daemon refuses a removal sent by a client that signs in with the password alone.
+
 In foreground deployments (`rambla daemon run` or Docker), you can also set `RAMBLA_PASSWORD` in the environment. When `RAMBLA_PASSWORD` controls the password, `rambla daemon set-password` refuses edits until you update or unset the environment variable and restart.
 
 ### Password behavior and limits
 
 - **Storage**: Stored as a bcrypt hash (cost 12) under `daemon.auth.password` in `$RAMBLA_HOME/config.json`. Maximum length is 72 UTF-8 bytes.
-- **Live updates**: Setting or replacing the password with `rambla daemon set-password` or reloading `config.json` with `rambla daemon reload` applies immediately and disconnects other active remote sessions, except devices that hold their own device key. Removing the password applies immediately without disconnecting existing remote sessions.
+- **Live updates**: Setting, replacing, or removing the password with `rambla daemon set-password`, or reloading `config.json` with `rambla daemon reload`, applies immediately and disconnects other active remote sessions, except devices that hold their own device key.
 - **Rate limiting**: The daemon allows 3 failed attempts without delay, then applies exponential backoff from 500 ms up to 5 seconds, with a cap of 2 concurrent verifications and 16 queued attempts.
 - **Local owner IPC bypass**: Local CLI commands and Rambla Desktop connect over the daemon's user-private IPC socket (`ownerEndpoint`, mode `0600` on Unix or a random user-scoped named pipe on Windows) and authenticate as owner without entering the daemon password.
 - **Keeps access control on**: Access control cannot be turned off while a password is set. Removing the password leaves it on, and new connections then need a paired device or an invitation.
@@ -56,7 +60,7 @@ rambla access status
 
 `enable` also requires invitations over the relay, so a later `disable` opens direct connections only.
 
-While a daemon password is set, `disable` fails. Remove the password first with `rambla daemon set-password --remove`. In the app, turning access control off offers to remove the password for you. While `RAMBLA_PASSWORD` is set, access control stays on.
+While a daemon password is set, `disable` fails. Remove the password first with `rambla daemon set-password --remove`, after reading what [removing it](#daemon-password) disconnects. In the app, the access control switch stays locked until you remove the password. While `RAMBLA_PASSWORD` is set, access control stays on.
 
 Turning either requirement on disconnects open sessions that do not meet it. If the daemon is stopped, `rambla access` reads and updates `rambla.db` directly, and the change applies on the next start.
 
@@ -95,8 +99,8 @@ The daemon authorizes every account and service principal with explicit semantic
 
 | Permission          | Scope of authority                                                         |
 | ------------------- | -------------------------------------------------------------------------- |
-| `daemon.read`       | Daemon status, diagnostics, configuration reads, and provider metadata     |
-| `daemon.manage`     | Restart, updates, configuration edits, providers, skills, and plugins      |
+| `daemon.read`       | Daemon status, diagnostics, configuration, provider and plugin information |
+| `daemon.manage`     | Restart, updates, configuration edits, providers, skills, plugin changes   |
 | `tunnel.manage`     | Relay, Hub, connected hosts, service tunnels, and public endpoints         |
 | `access.manage`     | Pairing invitations, accounts, device credentials, grants, and revocation  |
 | `workspace.read`    | Projects, workspaces, agents, timelines, files, diffs, and terminal output |

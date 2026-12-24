@@ -12,6 +12,8 @@ import type {
 import { isPlatform } from "../../test-utils/platform.js";
 import { createTempDir } from "../../test-utils/temp-dir.js";
 import { createTestLogger } from "../../test-utils/test-logger.js";
+import type { DaemonDatabase } from "../database/index.js";
+import { openProviderInstanceTestDatabase } from "../test-utils/provider-instance.js";
 import { createProviderInstanceStorage } from "./provider-instances/index.js";
 import { selectProviderUsageEnv } from "../plugins/usage-sources/provider-env.js";
 import { ProviderSnapshotManager } from "./provider-snapshot-manager.js";
@@ -21,6 +23,7 @@ import { catalogConnection } from "./test-utils/catalog-connection.js";
 
 describe("provider snapshot manager instances", () => {
   let home: string;
+  let database: DaemonDatabase;
   let manager: ProviderSnapshotManager;
   let cleaned: string[];
 
@@ -79,16 +82,18 @@ describe("provider snapshot manager instances", () => {
   beforeEach(async () => {
     vi.stubEnv("INSTANCE_AMBIENT", "ambient-login");
     home = await createTempDir("snapshot-instances-");
+    database = openProviderInstanceTestDatabase(path.join(home, "rambla.db"));
     cleaned = [];
     manager = new ProviderSnapshotManager({
       logger: createTestLogger(),
-      instanceStorage: createProviderInstanceStorage({ ramblaHome: home }),
+      instanceStorage: createProviderInstanceStorage({ ramblaHome: home, database }),
     });
   });
 
   afterEach(() => {
     vi.unstubAllEnvs();
     manager.destroy();
+    database.close();
   });
 
   test("a provider that fails closed on a missing secret still tells the client what to ask for, even when it declares a catalog key", async () => {
@@ -458,7 +463,7 @@ describe("provider snapshot manager instances", () => {
     beforeStatus?: (id: string) => Promise<void>;
     afterSecrets?: (id: string) => void;
   }) {
-    const storage = createProviderInstanceStorage({ ramblaHome: home });
+    const storage = createProviderInstanceStorage({ ramblaHome: home, database });
     manager.destroy();
     manager = new ProviderSnapshotManager({
       logger: createTestLogger(),
@@ -646,7 +651,7 @@ describe("provider snapshot manager instances", () => {
     manager.destroy();
     manager = new ProviderSnapshotManager({
       logger: createTestLogger(),
-      instanceStorage: createProviderInstanceStorage({ ramblaHome: home }),
+      instanceStorage: createProviderInstanceStorage({ ramblaHome: home, database }),
       builtinInstanceHooks: { codex: hooks() },
     });
     manager.applyMutableProviderConfig({ codex: { enabled: false } });
@@ -717,7 +722,7 @@ describe("provider snapshot manager instances", () => {
       manager.destroy();
       manager = new ProviderSnapshotManager({
         logger: createTestLogger(),
-        instanceStorage: createProviderInstanceStorage({ ramblaHome: home }),
+        instanceStorage: createProviderInstanceStorage({ ramblaHome: home, database }),
         catalogCachePath,
       });
       manager.replacePluginProviders([keyed]);
@@ -761,6 +766,7 @@ describe("provider snapshot manager instances", () => {
 describe("built-in Claude and Codex instances", () => {
   const SECRET = "sk-zai-only-in-the-secrets-file";
   let home: string;
+  let database: DaemonDatabase;
   let manager: ProviderSnapshotManager;
 
   // No CLI is installed for these providers, so listing them starts no process.
@@ -815,9 +821,10 @@ describe("built-in Claude and Codex instances", () => {
 
   beforeEach(async () => {
     home = await createTempDir("snapshot-builtin-instances-");
+    database = openProviderInstanceTestDatabase(path.join(home, "rambla.db"));
     manager = new ProviderSnapshotManager({
       logger: createTestLogger(),
-      instanceStorage: createProviderInstanceStorage({ ramblaHome: home }),
+      instanceStorage: createProviderInstanceStorage({ ramblaHome: home, database }),
       builtinInstanceHooks: {
         // Removing an instance on macOS would otherwise reach the developer's Keychain.
         claude: createClaudeInstanceHooks({ runSecurity: async () => {} }),
@@ -829,6 +836,7 @@ describe("built-in Claude and Codex instances", () => {
 
   afterEach(async () => {
     await manager.shutdown();
+    database.close();
   });
 
   test("the default providers offer their settings and nothing to sign in", async () => {
@@ -862,10 +870,14 @@ describe("built-in Claude and Codex instances", () => {
     await entries();
     await expect
       .poll(async () => (await entries())["claude-work"].signInCommand, settles)
-      .toContain(createProviderInstanceStorage({ ramblaHome: home }).directoryPath("claude-work"));
+      .toContain(
+        createProviderInstanceStorage({ ramblaHome: home, database }).directoryPath("claude-work"),
+      );
     await expect
       .poll(async () => (await entries())["codex-work"].signInCommand, settles)
-      .toContain(createProviderInstanceStorage({ ramblaHome: home }).directoryPath("codex-work"));
+      .toContain(
+        createProviderInstanceStorage({ ramblaHome: home, database }).directoryPath("codex-work"),
+      );
 
     const { clients } = manager.getAgentManagerProviderState();
     const workStore = clients["codex-work"].nativeSessionStoreKey?.();
@@ -888,7 +900,10 @@ describe("built-in Claude and Codex instances", () => {
       env: { ANTHROPIC_API_KEY: SECRET, ANTHROPIC_BASE_URL: "https://api.z.ai/api/anthropic" },
     });
     expect(JSON.stringify([listed, manager.getSnapshot()])).not.toContain(SECRET);
-    await expect(filesHoldingSecret()).resolves.toEqual(["provider-secrets.json"]);
+    const files = await filesHoldingSecret();
+    expect(files.length).toBeGreaterThan(0);
+    expect(files.every((file) => file === "rambla.db" || file === "rambla.db-wal")).toBe(true);
+    expect(existsSync(path.join(home, "provider-secrets.json"))).toBe(false);
   });
 
   test("deleting instances removes their directories and keys", async () => {
@@ -896,7 +911,7 @@ describe("built-in Claude and Codex instances", () => {
     const { clients } = manager.getAgentManagerProviderState();
     await clients["codex-work"].resolveUsageLaunch?.();
     await clients["claude-work"].resolveUsageLaunch?.();
-    const storage = createProviderInstanceStorage({ ramblaHome: home });
+    const storage = createProviderInstanceStorage({ ramblaHome: home, database });
     const directories = ["claude-work", "codex-work"].map((id) => storage.directoryPath(id));
     const existing = () => directories.filter((directory) => existsSync(directory));
     expect(existing()).toEqual(directories);
@@ -905,7 +920,9 @@ describe("built-in Claude and Codex instances", () => {
       removeProviders: ["claude-work", "claude-zai", "codex-work"],
     });
 
+    const hasZaiSecret = async () =>
+      (await storage.forInstance("claude-zai", "claude").secretStatus(["apiKey"])).apiKey;
     await expect.poll(existing, settles).toEqual([]);
-    await expect.poll(filesHoldingSecret, settles).toEqual([]);
+    await expect.poll(hasZaiSecret, settles).toBe(false);
   });
 });

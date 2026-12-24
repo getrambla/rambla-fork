@@ -148,6 +148,7 @@ import {
   type RamblaToolHostDependencies,
 } from "./agent/tools/rambla-tools.js";
 import type { RamblaToolRuntimeContext } from "./agent/tools/types.js";
+import { providerInstancesSchema } from "./agent/provider-instances/index.js";
 import { createAgentProviderRuntime } from "./agent/provider-runtime.js";
 import { PROVIDER_BACKGROUND_REFRESH_INTERVAL_MS } from "./agent/provider-refresh-schedule.js";
 import { bootstrapWorkspaceRegistries } from "./workspace-registry-bootstrap.js";
@@ -687,6 +688,7 @@ export async function createRamblaDaemon(
         creationStoreSchema,
         messageReceiptsSchema,
         agentStorageSchema,
+        providerInstancesSchema,
       ],
       logger: rootLogger.child({ module: "database" }),
     });
@@ -1235,6 +1237,7 @@ async function assembleRamblaDaemon({
     }
   });
   const workspaceProvisioning = createWorkspaceProvisioningService({
+    getArchivingAt: (id) => workspaceArchiveOperations.getArchivingAt(id),
     ramblaHome: config.ramblaHome,
     unarchiveWorkspaceAgents: (request) =>
       unarchiveWorkspaceAgents({
@@ -1253,6 +1256,7 @@ async function assembleRamblaDaemon({
   });
   const agentProviderRuntime = await createAgentProviderRuntime({
     ramblaHome: config.ramblaHome,
+    database,
     logger,
     snapshotManager: {
       refreshTimeoutMs: config.providerCatalogRefreshTimeoutMs,

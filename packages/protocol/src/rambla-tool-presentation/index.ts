@@ -1,4 +1,5 @@
 import type { McpToolIdentity, ToolCallDetail } from "../agent-types.js";
+import { parseProviderModel, type ProviderModelReference } from "../provider-model.js";
 import { getRamblaToolLeafName, isRamblaToolName } from "../tool-name-normalization.js";
 import { getRamblaToolEntry, RAMBLA_TOOL_CATALOG, type RamblaToolName } from "./catalog.js";
 import { toSummaryText } from "./summary-text.js";
@@ -57,6 +58,23 @@ export function getRamblaToolTargetAgentId(
 ): string | null {
   if (!detail || !ramblaLeafName(toolName, mcp)) return null;
   return readString(readToolInput(detail).agentId) ?? null;
+}
+
+export interface RamblaToolAgentModel extends ProviderModelReference {
+  /** The host the agent runs on. Null when it is the calling agent's own. */
+  serverId: string | null;
+}
+
+/** The provider and model a call creates an agent with, so callers can resolve their names. */
+export function getRamblaToolCreatedAgentModel(
+  toolName: string,
+  detail: ToolCallDetail | undefined,
+  mcp?: McpToolIdentity,
+): RamblaToolAgentModel | null {
+  if (!detail || ramblaLeafName(toolName, mcp) !== "create_agent") return null;
+  const toolInput = readToolInput(detail);
+  const agentModel = parseProviderModel(readString(toolInput.provider) ?? "");
+  return agentModel && { ...agentModel, serverId: readString(toolInput.serverId) ?? null };
 }
 
 function ramblaLeafName(toolName: string, mcp: McpToolIdentity | undefined): string | null {

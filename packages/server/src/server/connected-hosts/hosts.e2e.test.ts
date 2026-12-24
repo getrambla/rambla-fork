@@ -13,6 +13,7 @@ import { createRamblaApi } from "@getrambla/client";
 import { createHostClient, createHostChannelTransport } from "@getrambla/client/node";
 import { createTestRamblaDaemon, type TestRamblaDaemon } from "../test-utils/rambla-daemon.js";
 import { ownerRequest } from "../test-utils/owner-request.js";
+import { withHomeAgentStorage } from "../test-utils/agent-storage.js";
 import {
   agentSubscriptionsSchema,
   createSqliteAgentSubscriptionStore,
@@ -2439,6 +2440,74 @@ test(
   },
 );
 
+async function connectedMcpParent(
+  parentSettings: { systemPrompt?: string; modeId?: string },
+  agentClients = createTestAgentClients(),
+) {
+  const a = await daemon({ mcpEnabled: true });
+  const b = await daemon({ agentClients });
+  const origin = await api(a);
+  const destination = await api(b);
+  await origin.rambla.hosts.add({ connection: `127.0.0.1:${b.port}` });
+  const serverId = (await online(origin.rambla)).hosts[0]?.serverId;
+  if (!serverId) throw new Error("Connected host has no server ID");
+  const workspace = await origin.rambla.workspaces.create({
+    source: { kind: "directory", path: a.workDir },
+  });
+  const remoteWorkspace = await destination.rambla.workspaces.create({
+    source: { kind: "directory", path: b.workDir },
+  });
+  const parent = await workspace.agents.create({
+    config: { provider: "claude/claude-test", ...parentSettings },
+    title: "MCP parent",
+  });
+  const mcp = new Client({ name: "connected-parent", version: "1" });
+  cleanup.push(() => mcp.close());
+  await mcp.connect(mcpTransport(a, parent.id));
+
+  return { a, b, destination, mcp, serverId, workspace, remoteWorkspace };
+}
+
+test(
+  "MCP creation preserves explicit system prompts on connected hosts",
+  { timeout: 30000 },
+  async () => {
+    const { a, b, mcp, serverId, workspace, remoteWorkspace } = await connectedMcpParent({
+      systemPrompt: "Parent instructions",
+    });
+    for (const scenario of [
+      { home: a.ramblaHome, workspaceId: workspace.id, prompt: "  Child instructions  " },
+      {
+        home: b.ramblaHome,
+        workspaceId: remoteWorkspace.id,
+        serverId,
+        prompt: "  Child instructions  ",
+      },
+      { home: b.ramblaHome, workspaceId: remoteWorkspace.id, serverId, prompt: "   " },
+      { home: b.ramblaHome, workspaceId: remoteWorkspace.id, serverId, prompt: undefined },
+    ]) {
+      const response = await mcp.callTool({
+        name: "create_agent",
+        arguments: {
+          serverId: scenario.serverId,
+          workspaceId: scenario.workspaceId,
+          provider: "claude/claude-test",
+          title: "Prompt child",
+          initialPrompt: "Report your instructions",
+          settings: scenario.prompt === undefined ? undefined : { systemPrompt: scenario.prompt },
+        },
+      });
+      expect(response.isError, JSON.stringify(response)).not.toBe(true);
+      const { agentId } = z.object({ agentId: z.string() }).parse(response.structuredContent);
+      const record = await withHomeAgentStorage(scenario.home, (storage) => storage.get(agentId));
+      expect(record).not.toBeNull();
+      expect(record?.config?.systemPrompt, scenario.serverId ? "remote child" : "local child").toBe(
+        scenario.prompt?.trim() || undefined,
+      );
+    }
+  },
+);
+
 test(
   "a constrained caller leaves remote agent modes to its harness and the destination host",
   { timeout: 30000 },
@@ -2450,26 +2519,10 @@ test(
       const listed = await catalog(options);
       return { ...listed, modes: [...listed.modes, { id: "careful", label: "Careful" }] };
     };
-    const a = await daemon({ mcpEnabled: true });
-    const b = await daemon({ agentClients: clients });
-    const origin = await api(a);
-    const destination = await api(b);
-    await origin.rambla.hosts.add({ connection: `127.0.0.1:${b.port}` });
-    const serverId = (await online(origin.rambla)).hosts[0]!.serverId!;
-    const workspace = await origin.rambla.workspaces.create({
-      source: { kind: "directory", path: a.workDir },
-    });
-    const remoteWorkspace = await destination.rambla.workspaces.create({
-      source: { kind: "directory", path: b.workDir },
-    });
-    const parent = await workspace.agents.create({
-      config: { provider: "claude/claude-test", modeId: "default" },
-      title: "Constrained parent",
-    });
-    const mcp = new Client({ name: "constrained-parent", version: "1" });
-    cleanup.push(() => mcp.close());
-    await mcp.connect(mcpTransport(a, parent.id));
-
+    const { destination, mcp, serverId, remoteWorkspace } = await connectedMcpParent(
+      { modeId: "default" },
+      clients,
+    );
     const created = await mcp.callTool({
       name: "create_agent",
       arguments: {

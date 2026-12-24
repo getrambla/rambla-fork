@@ -231,7 +231,8 @@ export async function importProviderSession(
         requestedWorkspaceId: input.request.workspaceId,
         newWorkspace: input.request.newWorkspace,
       },
-      (workspace) => importProviderSessionNow(input, cwd, workspace.workspaceId),
+      (workspace, assertActive) =>
+        importProviderSessionNow(input, cwd, workspace.workspaceId, assertActive),
       {
         resolveTitle: (imported) =>
           resolveImportedWorkspaceTitle(input.agentStorage, imported.snapshot),
@@ -256,6 +257,7 @@ async function importProviderSessionNow(
   input: ImportProviderSessionInput,
   cwd: string,
   workspaceId: string,
+  assertActive: () => Promise<void>,
 ): Promise<ImportedProviderSession> {
   const { provider, providerHandleId, labels } = input.request;
 
@@ -315,8 +317,8 @@ async function importProviderSessionNow(
     cwd,
     workspaceId,
     labels,
+    assertWorkspaceActive: assertActive,
   });
-  await unarchiveAgentState(input.agentStorage, input.agentManager, snapshot.id);
 
   return {
     snapshot,
