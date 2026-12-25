@@ -16,6 +16,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "vitest";
 import { z } from "zod";
+import { createRamblaClient, type RamblaProviderSubagentEvent } from "@getrambla/client";
+import type { AgentStreamEvent } from "../agent/agent-sdk-types.js";
 import { createTempDir } from "../../test-utils/temp-dir.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { createTestRamblaDaemon } from "../test-utils/rambla-daemon.js";
@@ -745,6 +747,114 @@ export default function contribute(server: PluginServerContext) {
   }
 }, 60_000);
 
+test("server.rambla, ctx.rambla and the client SDK see the same provider subagent archive", async () => {
+  const pluginDirectory = await createTempDir("rambla-subagents-plugin-");
+  const workspaceDirectory = await createTempDir("rambla-subagents-workspace-");
+  await writeFile(
+    path.join(pluginDirectory, "rambla-plugin.json"),
+    JSON.stringify({
+      id: "subagents",
+      requirements: { rambla: `>=${resolveDaemonVersion(import.meta.url)}` },
+    }),
+  );
+  await writeFile(
+    path.join(pluginDirectory, "index.server.ts"),
+    `import { defineRpc } from "@getrambla/plugin";
+import { type PluginServerContext } from "@getrambla/plugin/server";
+import { z } from "zod";
+
+const input = z.object({ agentId: z.string() });
+const follow = defineRpc({ name: "follow", input, output: z.null() });
+const followed = defineRpc({ name: "followed", input: z.object({}), output: z.array(z.unknown()) });
+const archive = defineRpc({ name: "archive", input, output: z.array(z.unknown()) });
+
+export default function contribute(server: PluginServerContext) {
+  const events: unknown[] = [];
+  server.handle(follow, async ({ agentId }) => {
+    const { providerSubagents } = server.rambla.agents.ref(agentId);
+    await providerSubagents.subscribe((event) => events.push(event)).ready;
+    return null;
+  });
+  server.handle(followed, () => events);
+  server.handle(archive, async ({ agentId }, { rambla }) => {
+    const { providerSubagents } = rambla.agents.ref(agentId);
+    const seen: unknown[] = [];
+    let arrived = () => {};
+    const first = new Promise<void>((resolve) => { arrived = resolve; });
+    await providerSubagents.subscribe((event) => {
+      seen.push(event);
+      arrived();
+    }).ready;
+    await providerSubagents.archive();
+    await first;
+    return seen;
+  });
+  return () => undefined;
+}`,
+  );
+
+  // The fake provider never spawns subagents, so the test reports one through its session.
+  const sessions: Array<{ emit: (event: AgentStreamEvent) => void }> = [];
+  const provider = createTestAgentClient("claude", {
+    onSession: (session) => sessions.push(session),
+  });
+  const daemon = await createTestRamblaDaemon({ agentClients: { claude: provider } });
+  const url = `ws://127.0.0.1:${daemon.port}/ws`;
+  const client = new DaemonClient({ url });
+  const sdk = createRamblaClient({ url });
+
+  try {
+    await client.connect();
+    await sdk.connect();
+    await client.patchDaemonConfig({ pluginsEnabled: true });
+    await client.installDirectoryPlugin(pluginDirectory);
+    const agent = await client.createAgent({
+      config: { provider: "claude", cwd: workspaceDirectory },
+    });
+    await client.sendMessage(agent.id, "spawn a subagent");
+    await client.waitForFinish(agent.id);
+    for (const session of sessions) {
+      session.emit({
+        type: "provider_subagent",
+        provider: "claude",
+        event: {
+          type: "upsert",
+          id: "researcher",
+          status: "completed",
+          timestamp: new Date().toISOString(),
+        },
+      });
+    }
+    const { providerSubagents } = sdk.agents.ref(agent.id);
+    await expect
+      .poll(async () => (await providerSubagents.list()).subagents.map((entry) => entry.id), {
+        timeout: 10_000,
+      })
+      .toEqual(["researcher"]);
+
+    const sdkEvents: RamblaProviderSubagentEvent[] = [];
+    await providerSubagents.subscribe((event) => sdkEvents.push(event)).ready;
+    await client.invokePluginRpc("subagents", "follow", { agentId: agent.id });
+    const callerEvents = await client.invokePluginRpc("subagents", "archive", {
+      agentId: agent.id,
+    });
+
+    const archived = {
+      type: "upsert",
+      subagent: expect.objectContaining({ id: "researcher", archivedAt: expect.any(String) }),
+    };
+    await expect.poll(() => sdkEvents, { timeout: 10_000 }).toEqual([archived]);
+    expect(callerEvents).toEqual(sdkEvents);
+    await expect
+      .poll(() => client.invokePluginRpc("subagents", "followed", {}), { timeout: 10_000 })
+      .toEqual(sdkEvents);
+  } finally {
+    await sdk.close();
+    await client.close();
+    await daemon.close();
+  }
+}, 60_000);
+
 test("keeps reload and enable responsive while compiling a real plugin", async () => {
   const directory = await createTempDir("rambla-responsive-plugin-");
   const { stdout, stderr } = await promisify(execFile)(
@@ -764,3 +874,134 @@ test("keeps reload and enable responsive while compiling a real plugin", async (
     .parse(JSON.parse(stdout));
   for (const result of results) expect(result.blockingMs).toBeLessThan(20);
 });
+
+test("a server plugin manages scripts, labels, attention and recovery of a workspace", async () => {
+  const source = `import { defineRpc } from "@getrambla/plugin";
+import { z } from "zod";
+
+const run = defineRpc({
+  name: "run",
+  input: z.object({ workspaceId: z.string(), agentId: z.string() }),
+  output: z.json(),
+});
+
+/** Waits for an event that is already being recorded; a missing one is reported by name. */
+async function within(arrival, name) {
+  let timer;
+  const missing = new Promise((_, fail) => {
+    timer = setTimeout(() => fail(new Error("Never received: " + name)), 15_000);
+  });
+  try {
+    await Promise.race([arrival, missing]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export default function contribute(server) {
+  server.handle(run, async ({ workspaceId, agentId }, { rambla }) => {
+    const workspace = rambla.workspaces.ref(workspaceId);
+    const agent = rambla.agents.ref(agentId);
+
+    const summarize = (script) => [script.scriptName, script.lifecycle];
+    const listed = (await workspace.scripts.list()).map(summarize);
+    const started = summarize(await workspace.scripts.start("greet"));
+    const stopped = summarize(await workspace.scripts.stop("greet"));
+
+    const updates = [];
+    let onRemoval;
+    const removal = new Promise((resolve) => {
+      onRemoval = resolve;
+    });
+    const subscription = rambla.workspaces.labels.subscribe((update) => {
+      updates.push(update);
+      if (update.type === "remove") onRemoval();
+    });
+    await subscription.ready;
+    await workspace.setLabel("Urgent", { assigned: true, color: "sky" });
+    await workspace.setLabel("urgent", { assigned: true, color: "red" });
+    const catalog = (await rambla.workspaces.labels.list()).labels;
+    const renamed = await rambla.workspaces.labels.update({
+      name: "Urgent",
+      newName: "Later",
+      color: "amber",
+    });
+    const inspected = await rambla.workspaces.labels.inspectDelete("Later");
+    const deleted = await rambla.workspaces.labels.delete("Later");
+    await within(removal, "the label remove update");
+    await subscription.release();
+
+    await workspace.markUnread();
+    const unread = (await agent.refresh()).agent.requiresAttention;
+    await workspace.clearAttention();
+    const cleared = (await agent.refresh()).agent.requiresAttention;
+
+    await workspace.archive();
+    const archived = (await rambla.workspaces.listArchived({ workspaceId })).workspaces.map(
+      (entry) => entry.workspaceId,
+    );
+    const recovery = await workspace.inspectRecovery();
+    await workspace.restore();
+    const afterRestore = await workspace.inspectRecovery();
+
+    return {
+      scripts: { listed, started, stopped },
+      labels: { catalog, renamed, inspected, deleted, updates },
+      attention: { unread, cleared },
+      recovery: { archived, recovery, afterRestore },
+    };
+  });
+  return () => {};
+}`;
+
+  const directory = await createTempDir("workspace-sdk-directory-");
+  await writeFile(
+    path.join(directory, "rambla.json"),
+    JSON.stringify({
+      scripts: { greet: { command: `node -e "setInterval(() => {}, 1000)"` } },
+    }),
+  );
+  const { client, close } = await installServerPlugin({ id: "workspace-sdk", source });
+  try {
+    const created = await client.createWorkspace({
+      source: { kind: "directory", path: directory },
+    });
+    const workspaceId = created.workspace!.id;
+    const agent = await client.createAgent({ workspaceId, provider: "codex", cwd: directory });
+
+    await expect(
+      client.invokePluginRpc("workspace-sdk", "run", { workspaceId, agentId: agent.id }),
+    ).resolves.toEqual({
+      scripts: {
+        listed: [["greet", "stopped"]],
+        started: ["greet", "running"],
+        stopped: ["greet", "stopped"],
+      },
+      labels: {
+        catalog: [{ name: "Urgent", color: "sky" }],
+        renamed: { label: { name: "Later", color: "amber" }, affectedWorkspaceCount: 1 },
+        inspected: { affectedWorkspaceCount: 1 },
+        deleted: { affectedWorkspaceCount: 1 },
+        updates: [
+          { type: "upsert", label: { name: "Urgent", color: "sky" } },
+          { type: "upsert", label: { name: "Later", color: "amber" }, previousName: "Urgent" },
+          { type: "remove", name: "Later" },
+        ],
+      },
+      attention: { unread: true, cleared: false },
+      recovery: {
+        archived: [workspaceId],
+        recovery: expect.objectContaining({ kind: "recoverable", action: "unarchive" }),
+        afterRestore: expect.objectContaining({
+          kind: "unavailable",
+          reason: "workspace_not_archived",
+        }),
+      },
+    });
+    expect((await client.fetchWorkspaces()).entries.map((entry) => entry.id)).toContain(
+      workspaceId,
+    );
+  } finally {
+    await close();
+  }
+}, 60_000);

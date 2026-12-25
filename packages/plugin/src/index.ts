@@ -43,6 +43,13 @@ export {
   type PluginSvgIcon,
 } from "./icons.js";
 export type { SessionScope } from "@getrambla/protocol/session-scope";
+export type {
+  AgentMetric,
+  AgentMetricTone,
+  AgentPermissionRequest,
+  AgentPermissionResponse,
+  AgentUsage,
+} from "@getrambla/protocol/agent-types";
 
 export {
   DirectoryFieldValueSchema,

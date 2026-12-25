@@ -1875,8 +1875,6 @@ describe("plugin chat footer item SDK boundary", () => {
         const compact: boolean = layout.compact;
         // @ts-expect-error activeCalls is not exposed on PluginChatFooterItemProps
         void props.activeCalls;
-        // @ts-expect-error workspaceId is not exposed on PluginChatFooterItemProps
-        void props.workspaceId;
         void id;
         void hostId;
         void compact;
@@ -1900,6 +1898,131 @@ describe("plugin chat footer item SDK boundary", () => {
         // @ts-expect-error Component is required
         client.addChatFooterItem({ id: "missing-component" });
         return remove;
+      }
+    `),
+    ).toEqual([]);
+  });
+});
+
+describe("plugin chat surface workspace SDK boundary", () => {
+  it("gives chat footers and timeline renderers an optional workspaceId", () => {
+    expect(
+      typeErrors(`
+      import type {
+        PluginChatFooterItemProps,
+        PluginTimelineItemProps,
+      } from "@getrambla/plugin/client";
+
+      export function read(footer: PluginChatFooterItemProps, row: PluginTimelineItemProps) {
+        const footerWorkspace: string | undefined = footer.workspaceId;
+        const rowWorkspace: string | undefined = row.workspaceId;
+        // @ts-expect-error older apps and unlinked agents pass no workspaceId
+        const footerRequired: string = footer.workspaceId;
+        // @ts-expect-error older apps and unlinked agents pass no workspaceId
+        const rowRequired: string = row.workspaceId;
+        void [footerWorkspace, rowWorkspace, footerRequired, rowRequired];
+      }
+    `),
+    ).toEqual([]);
+  });
+
+  it("gives timeline renderers an optional openScreen", () => {
+    expect(
+      typeErrors(`
+      import type { PluginTimelineItemProps } from "@getrambla/plugin/client";
+
+      export function open({ openScreen }: PluginTimelineItemProps) {
+        openScreen?.({ screenId: "details", params: { from: "timeline" } });
+        // @ts-expect-error older apps pass no openScreen
+        openScreen({ screenId: "details" });
+        // @ts-expect-error openScreen takes { screenId, params? }
+        openScreen?.("details");
+      }
+    `),
+    ).toEqual([]);
+  });
+});
+
+describe("plugin Markdown workspace SDK boundary", () => {
+  it("names a Markdown workspace by ID or reference, never by directory", () => {
+    expect(
+      typeErrors(`
+      import { useWorkspace, type AgentRef, type WorkspaceRef } from "@getrambla/plugin/client";
+      import { Markdown, type MarkdownProps } from "@getrambla/plugin/client/ui";
+
+      export function Notes({ workspace, agent }: { workspace: WorkspaceRef; agent: AgentRef }) {
+        const props: MarkdownProps = { children: "#12", workspace };
+        const directory = useWorkspace(workspace, item => item.directory);
+        return (
+          <>
+            <Markdown {...props} />
+            <Markdown>inherited</Markdown>
+            <Markdown workspace="workspace-1">by ID</Markdown>
+            <Markdown workspace={workspace}>by reference</Markdown>
+            {/* @ts-expect-error another entity's reference names no workspace */}
+            <Markdown workspace={agent}>agent</Markdown>
+            {/* @ts-expect-error a bare host and ID pair is not a reference */}
+            <Markdown workspace={{ hostId: "host", id: "workspace-1" }}>pair</Markdown>
+            {/* @ts-expect-error Rambla resolves the directory itself */}
+            <Markdown workspaceRoot={directory}>root</Markdown>
+          </>
+        );
+      }
+    `),
+    ).toEqual([]);
+  });
+});
+
+describe("plugin host navigation SDK boundary", () => {
+  it("gives every host-scoped surface the same optional navigation", () => {
+    expect(
+      typeErrors(`
+      import type {
+        PluginAgentPanelProps,
+        PluginButtonContentProps,
+        PluginChatFooterItemProps,
+        PluginComposerPillItemProps,
+        PluginComposerPillPopoverProps,
+        PluginFilePanelProps,
+        PluginPopoverProps,
+        PluginScreenProps,
+        PluginSettingsScreenContribution,
+        PluginSidebarItemProps,
+        PluginSurfaceProps,
+        PluginTimelineItemProps,
+        PluginWorkspacePanelProps,
+      } from "@getrambla/plugin/client";
+      // @ts-expect-error PluginSurfaceProps is the one public name for the shared shape
+      import type { PluginNavigableHostProps } from "@getrambla/plugin/client";
+      import type { ComponentProps } from "react";
+
+      type Navigation = PluginSurfaceProps["navigation"];
+      type Equal<A, B> =
+        (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+      type Expect<T extends true> = T;
+      type SettingsProps = ComponentProps<PluginSettingsScreenContribution["Component"]>;
+
+      export type SameNavigation = [
+        Expect<Equal<PluginScreenProps["navigation"], Navigation>>,
+        Expect<Equal<SettingsProps["navigation"], Navigation>>,
+        Expect<Equal<PluginWorkspacePanelProps["navigation"], Navigation>>,
+        Expect<Equal<PluginAgentPanelProps["navigation"], Navigation>>,
+        Expect<Equal<PluginFilePanelProps["navigation"], Navigation>>,
+        Expect<Equal<PluginPopoverProps["navigation"], Navigation>>,
+        Expect<Equal<PluginComposerPillPopoverProps["navigation"], Navigation>>,
+        Expect<Equal<PluginComposerPillItemProps["navigation"], Navigation>>,
+        Expect<Equal<PluginSidebarItemProps["navigation"], Navigation>>,
+        Expect<Equal<PluginChatFooterItemProps["navigation"], Navigation>>,
+        Expect<Equal<PluginTimelineItemProps["navigation"], Navigation>>,
+        Expect<Equal<PluginButtonContentProps["navigation"], Navigation>>,
+      ];
+
+      export function open({ navigation }: PluginSurfaceProps) {
+        navigation?.openAgent({ agentId: "agent" });
+        navigation?.openWorkspace({ workspaceId: "workspace", focusHost: true });
+        navigation?.openBrowser?.({ url: "https://rambla.sh", workspaceId: "workspace" });
+        // @ts-expect-error older apps pass no navigation
+        navigation.openAgent({ agentId: "agent" });
       }
     `),
     ).toEqual([]);
@@ -1978,6 +2101,83 @@ describe("theme fontSize SDK boundary", () => {
         client.addScreen({ id: "main", title: "Main", Component: Screen });
         client.addSidebarView({ id: "view", title: "View", Component: Sidebar });
         return () => {};
+      }
+    `),
+    ).toEqual([]);
+  });
+});
+
+describe("theme appearance SDK boundary", () => {
+  it("exposes an optional readonly theme.appearance matching theme contributions", () => {
+    expect(
+      typeErrors(`
+      import type { PluginTheme, PluginThemeContribution } from "@getrambla/plugin";
+
+      export function read(theme: PluginTheme) {
+        const appearance: PluginThemeContribution["appearance"] | undefined = theme.appearance;
+        // @ts-expect-error older apps pass no appearance
+        const required: PluginThemeContribution["appearance"] = theme.appearance;
+        // @ts-expect-error appearance is readonly
+        theme.appearance = "dark";
+        void [appearance, required];
+      }
+    `),
+    ).toEqual([]);
+  });
+});
+
+describe("plugin agent snapshot SDK boundary", () => {
+  it("types usage, session metrics and pending permissions from the shared entry", () => {
+    expect(
+      typeErrors(`
+      import type {
+        AgentMetric,
+        AgentMetricTone,
+        AgentPermissionRequest,
+        AgentPermissionResponse,
+        AgentUsage,
+        PluginAgentSnapshot,
+      } from "@getrambla/plugin";
+
+      export function read(agent: PluginAgentSnapshot) {
+        const usage: Readonly<AgentUsage> | null = agent.lastUsage;
+        const metrics: readonly Readonly<AgentMetric>[] = agent.sessionMetrics;
+        const tone: AgentMetricTone | undefined = metrics[0]?.tone;
+        type Pending = PluginAgentSnapshot["pendingPermissions"][number];
+        const pending: readonly Pending[] = agent.pendingPermissions;
+        // A helper typed for snapshot requests also takes the ones hooks and streams deliver.
+        const fromHook = (request: AgentPermissionRequest): Pending => request;
+        const response: AgentPermissionResponse = { behavior: "allow" };
+        // @ts-expect-error an agent that has reported no usage has none
+        const required: Readonly<AgentUsage> = agent.lastUsage;
+        // @ts-expect-error snapshot fields are readonly
+        agent.sessionMetrics = [];
+        // @ts-expect-error the pending permission list is readonly
+        agent.pendingPermissions.push(pending[0]!);
+        void [usage, tone, pending, fromHook, response, required];
+      }
+    `),
+    ).toEqual([]);
+  });
+
+  it("types a pending permission request as readonly at every level", () => {
+    expect(
+      typeErrors(`
+      import type { AgentPermissionResponse, PluginAgentSnapshot } from "@getrambla/plugin";
+
+      export function answer(agent: PluginAgentSnapshot): AgentPermissionResponse {
+        const request = agent.pendingPermissions[0]!;
+        // @ts-expect-error actions cannot be sorted in place
+        request.actions?.sort((a, b) => a.label.localeCompare(b.label));
+        // @ts-expect-error an action cannot be relabelled
+        request.actions![0]!.label = "Other";
+        const sorted = [...(request.actions ?? [])].sort((a, b) => a.label.localeCompare(b.label));
+        return {
+          behavior: "allow",
+          selectedActionId: sorted[0]?.id,
+          updatedInput: request.input,
+          updatedPermissions: [...(request.suggestions ?? [])],
+        };
       }
     `),
     ).toEqual([]);
@@ -2330,4 +2530,137 @@ describe("provider instance SDK boundary", () => {
     `),
     ).toEqual([]);
   });
+});
+
+describe("plugin code block renderer SDK boundary", () => {
+  it("narrows a renderer's input by where the Markdown is shown", () => {
+    expect(
+      typeErrors(`
+      import type { PluginCleanup } from "@getrambla/plugin";
+      import type {
+        PluginClientContext,
+        PluginCodeBlockContext,
+        PluginCodeBlockRendererContribution,
+        PluginCodeBlockRenderInput,
+      } from "@getrambla/plugin/client";
+      import { Text } from "react-native";
+
+      function describePlace(input: PluginCodeBlockRenderInput): string {
+        const fence: string = input.code + input.language;
+        const phase: "streaming" | "complete" = input.phase;
+        const look: string = input.theme.colors.foreground + input.host.id + input.layout.platform;
+        if (input.context === "agent") return input.workspaceId.concat(input.agentId);
+        if (input.context === "workspace") {
+          // @ts-expect-error a workspace's Markdown names no agent
+          input.agentId;
+          return input.workspaceId.concat(fence, phase, look);
+        }
+        // @ts-expect-error host-wide Markdown names no workspace
+        input.workspaceId;
+        const context: "global" = input.context;
+        return context;
+      }
+
+      export default function contribute(client: PluginClientContext) {
+        const renderer: PluginCodeBlockRendererContribution = {
+          id: "table",
+          languages: ["csv"] as const,
+          render: (input) =>
+            input.phase === "streaming" ? null : <Text>{describePlace(input)}</Text>,
+        };
+        const cleanup: PluginCleanup = client.addCodeBlockRenderer(renderer);
+        client.addCodeBlockRenderer({ id: "skip", languages: ["csv"], render: () => undefined });
+        // @ts-expect-error render returns an element, null or undefined
+        client.addCodeBlockRenderer({ id: "text", languages: ["csv"], render: () => "text" });
+        // @ts-expect-error render is synchronous
+        client.addCodeBlockRenderer({ id: "later", languages: ["csv"], render: async () => null });
+        const global: PluginCodeBlockContext = { context: "global" };
+        // @ts-expect-error an agent context names its workspace and agent
+        const unnamed: PluginCodeBlockContext = { context: "agent" };
+        return cleanup;
+      }
+    `),
+    ).toEqual([]);
+  }, 30_000);
+});
+
+describe("plugin workspace management SDK boundary", () => {
+  it("types attention, recovery, labels and scripts for client and server plugins without wire fields", () => {
+    expect(
+      typeErrors(`
+      import type {
+        RamblaApi,
+        RamblaArchivedWorkspace,
+        RamblaWorkspaceLabel,
+        RamblaWorkspaceLabelsSubscription,
+        RamblaWorkspaceLabelUpdate,
+        RamblaWorkspaceRecoveryState,
+        RamblaWorkspaceScript,
+      } from "@getrambla/client";
+      import { useRambla } from "@getrambla/plugin/client";
+      import type { PluginHandlerContext, PluginServerContext } from "@getrambla/plugin/server";
+
+      // Collected per variant: a key on any one member of the union is a leak.
+      type Leaked<U, K extends PropertyKey> = U extends unknown ? Extract<keyof U, K> : never;
+      type WireField = "kind" | "sync" | "seq" | "subscriptionId" | "generation" | "requestId";
+      const updateIsWireFree: [Leaked<RamblaWorkspaceLabelUpdate, WireField>] extends [never]
+        ? true
+        : false = true;
+      // @ts-expect-error control: only one variant has this key, and the check still sees it
+      const control: [Leaked<RamblaWorkspaceLabelUpdate, "previousName">] extends [never]
+        ? true
+        : false = true;
+
+      async function manage(rambla: RamblaApi) {
+        const workspace = rambla.workspaces.ref("wks");
+        await workspace.clearAttention();
+        await workspace.markUnread({ requestId: "unread", timeoutMs: 1_000 });
+        const recovery: RamblaWorkspaceRecoveryState = await workspace.inspectRecovery();
+        if (recovery.kind === "recoverable") await workspace.restore();
+        const scripts: RamblaWorkspaceScript[] = await workspace.scripts.list();
+        const started: RamblaWorkspaceScript = await workspace.scripts.start("web");
+        const stopped: RamblaWorkspaceScript = await workspace.scripts.stop("web");
+        const page = await rambla.workspaces.listArchived({ limit: 10 });
+        const archived: RamblaArchivedWorkspace[] = page.workspaces;
+
+        const catalog = await rambla.workspaces.labels.list();
+        const labels: RamblaWorkspaceLabel[] = catalog.labels;
+        // @ts-expect-error sync metadata stays inside the client
+        catalog.sync;
+        await workspace.setLabel("Needs approval", { assigned: true, color: "amber" });
+        // @ts-expect-error colors come from the label palette
+        await workspace.setLabel("Needs approval", { assigned: true, color: "chartreuse" });
+        const subscription: RamblaWorkspaceLabelsSubscription = rambla.workspaces.labels.subscribe(
+          (update) => {
+            if (update.type === "upsert") update.label.color.concat(update.previousName ?? "");
+            else if (update.type === "remove") update.name.trim();
+            else if (update.type === "subscription_restored") update.labels.map((l) => l.name);
+            else update.error.trim();
+          },
+        );
+        await subscription.ready;
+        await subscription.release();
+        subscription();
+        const renamed = await rambla.workspaces.labels.update({ name: "a", newName: "b" });
+        const label: RamblaWorkspaceLabel = renamed.label;
+        const { affectedWorkspaceCount } = await rambla.workspaces.labels.inspectDelete("b");
+        if (affectedWorkspaceCount === 0) await rambla.workspaces.labels.delete("b");
+      }
+
+      function Panel() {
+        void manage(useRambla());
+        return null;
+      }
+
+      function fromHandler(context: PluginHandlerContext) {
+        return manage(context.rambla);
+      }
+
+      export default function contribute(server: PluginServerContext) {
+        void manage(server.rambla);
+        return () => {};
+      }
+    `),
+    ).toEqual([]);
+  }, 30_000);
 });

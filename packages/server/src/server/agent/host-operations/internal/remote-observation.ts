@@ -34,7 +34,7 @@ export function isRemoteSnapshotActive(snapshot: AgentSnapshotPayload): boolean 
   return observeRemoteAgent(snapshot).active;
 }
 
-/** An agent that only became idle is left to its terminal event, which carries the outcome. */
+/** A running turn reports its outcome separately. A session can initialize without a turn. */
 function reportsMoreThanIdle(
   previous: AgentSnapshotPayload | null,
   next: AgentSnapshotPayload | null,
@@ -45,6 +45,7 @@ function reportsMoreThanIdle(
   if (!previous) return false;
   const waitsCleared = previous.status === "idle" && remoteWaitingOn(previous) > 0;
   return (
+    previous.status === "initializing" ||
     waitsCleared ||
     previous.labels["rambla.parent-agent-id"] !== next.labels["rambla.parent-agent-id"] ||
     previous.labels["rambla.parent-server-id"] !== next.labels["rambla.parent-server-id"]

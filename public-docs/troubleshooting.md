@@ -33,7 +33,7 @@ Rambla launches the agent CLIs installed on your machine rather than bundling th
 
 ### Inspect what Rambla sees
 
-Open **Settings → your host → Providers**, select the provider, and open **Diagnostic report**. Check these rows:
+Open **Settings → your host → Providers**, select the provider, and choose **Diagnostic report** from its ⋮ menu. Check these rows:
 
 - **Resolved path**: where Rambla found the binary, or `not found`.
 - **Daemon PATH**: the `PATH` the daemon searches. Compare it with `echo $PATH` in a fresh terminal.

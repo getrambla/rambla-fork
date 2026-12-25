@@ -36,11 +36,7 @@ const DEVICE_REVOKED =
   "refused credential_revoked [device_auth, invite], closed 4401 Device access revoked";
 const DEVICE_REVOKED_ON_PASSWORD_HOST =
   "refused credential_revoked [password, device_auth, invite], closed 4401 Device access revoked";
-// Off the relay a password also travels on the upgrade, which is refused before the hello is read.
-const INCORRECT_PASSWORD_ON_UPGRADE = "closed 4401 Incorrect password";
-const INCORRECT_PASSWORD_ON_HELLO =
-  "refused incorrect_password [password], closed 4401 Incorrect password";
-const UNWANTED_BEARER_ON_UPGRADE = "closed 4401 Authentication failed";
+const INCORRECT_PASSWORD = "refused incorrect_password [password], closed 4401 Incorrect password";
 
 type Client = (seed: SeededHome, route: Route) => Credentials;
 
@@ -69,9 +65,56 @@ const CLIENTS = {
     password: PASSWORD,
     key: seed.devices.revokedForPasswordSignIn[route],
   }),
+  // Apps and the SDK from #14807 on keep the password, and say so.
+  "Current: right password, new key": () => ({
+    password: PASSWORD,
+    key: createDeviceKey(),
+    keepsHostPassword: true,
+  }),
+  "Current: right password, Teammate key": (seed) => ({
+    password: PASSWORD,
+    key: seed.devices.teammate,
+    keepsHostPassword: true,
+  }),
+  "Current: right password, revoked key": (seed, route) => ({
+    password: PASSWORD,
+    key: seed.devices.revokedForKeptPassword[route],
+    keepsHostPassword: true,
+  }),
   "Invitation: new device": (seed, route) => ({
     key: createDeviceKey(),
     invite: seed.invitations[route],
+  }),
+  "Invitation beside a wrong password": (seed, route) => ({
+    password: "wrong-password",
+    key: createDeviceKey(),
+    invite: seed.invitationsBesideWrongPassword[route],
+  }),
+  "Wrong password, Teammate key": (seed) => ({
+    password: "wrong-password",
+    key: seed.devices.teammate,
+  }),
+  "Wrong password, revoked key": (seed, route) => ({
+    password: "wrong-password",
+    key: seed.devices.revoked[route],
+  }),
+  // The rows below send a password as the socket opens, which the relay cannot carry.
+  "Right password on the upgrade only, no key": () => ({ upgradePassword: PASSWORD }),
+  "Right password on the upgrade only, new key": () => ({
+    upgradePassword: PASSWORD,
+    key: createDeviceKey(),
+  }),
+  "Right password on the upgrade only, Teammate key": (seed) => ({
+    upgradePassword: PASSWORD,
+    key: seed.devices.teammate,
+  }),
+  "Wrong password on the upgrade only, Teammate key": (seed) => ({
+    upgradePassword: "wrong-password",
+    key: seed.devices.teammate,
+  }),
+  "Right password on the upgrade, wrong in hello": () => ({
+    upgradePassword: PASSWORD,
+    password: "wrong-password",
   }),
 } satisfies Record<string, Client>;
 
@@ -83,16 +126,12 @@ type Profile = Record<keyof typeof CLIENTS, NetworkOutcome>;
 const PASSWORD_HOST: Profile = {
   "Stable: no password": PASSWORD_REQUIRED,
   "Stable: right password": OWNER,
-  "Stable: wrong password": [INCORRECT_PASSWORD_ON_UPGRADE, INCORRECT_PASSWORD_ON_HELLO],
+  "Stable: wrong password": INCORRECT_PASSWORD,
   // A Nightly since #14501 now discards its password and keeps the key. It must keep getting one:
   // without a credential it retries with the key alone, and this host refuses an unknown key.
   "Nightly first sign-in: right password, new key": OWNER_DEVICE,
   "Nightly before #14501: saved password, its key": OWNER_DEVICE,
-  // T3: a valid key is refused because of the stale password beside it.
-  "Nightly before #14501: stale password, its key": [
-    INCORRECT_PASSWORD_ON_UPGRADE,
-    INCORRECT_PASSWORD_ON_HELLO,
-  ],
+  "Nightly before #14501: stale password, its key": OWNER_DEVICE,
   // T5: with stored access off (after T2), this key is ignored and the password is asked for.
   "Key only: Owner device": OWNER_DEVICE,
   // T5: same.
@@ -104,8 +143,21 @@ const PASSWORD_HOST: Profile = {
   "Right password, Teammate key": TEAMMATE_DEVICE,
   // T3: the password restores a revoked Teammate device, as the Owner.
   "Right password, revoked key": OWNER_DEVICE,
+  // It sends the password again next time, so nothing is stored for it.
+  "Current: right password, new key": OWNER,
+  "Current: right password, Teammate key": TEAMMATE_DEVICE,
+  "Current: right password, revoked key": OWNER,
   // T5: with stored access off (after T2), an invitation is no longer redeemed.
   "Invitation: new device": INVITEE_DEVICE,
+  "Invitation beside a wrong password": INVITEE_DEVICE,
+  "Wrong password, Teammate key": TEAMMATE_DEVICE,
+  "Wrong password, revoked key": INCORRECT_PASSWORD,
+  // A password sent only as the socket opens never enrols a key.
+  "Right password on the upgrade only, no key": [OWNER, PASSWORD_REQUIRED],
+  "Right password on the upgrade only, new key": [OWNER, PASSWORD_REQUIRED],
+  "Right password on the upgrade only, Teammate key": TEAMMATE_DEVICE,
+  "Wrong password on the upgrade only, Teammate key": TEAMMATE_DEVICE,
+  "Right password on the upgrade, wrong in hello": [OWNER, INCORRECT_PASSWORD],
 };
 
 const OPEN_HOST: Profile = {
@@ -127,8 +179,19 @@ const OPEN_HOST: Profile = {
   "Right password, Teammate key": TEAMMATE_DEVICE,
   // T5: ignored, not refused.
   "Right password, revoked key": DEVICE_REVOKED,
+  "Current: right password, new key": OWNER,
+  "Current: right password, Teammate key": TEAMMATE_DEVICE,
+  "Current: right password, revoked key": DEVICE_REVOKED,
   // T5: an invitation is no longer redeemed with access off.
   "Invitation: new device": INVITEE_DEVICE,
+  "Invitation beside a wrong password": INVITEE_DEVICE,
+  "Wrong password, Teammate key": TEAMMATE_DEVICE,
+  "Wrong password, revoked key": DEVICE_REVOKED,
+  "Right password on the upgrade only, no key": OWNER,
+  "Right password on the upgrade only, new key": OWNER,
+  "Right password on the upgrade only, Teammate key": TEAMMATE_DEVICE,
+  "Wrong password on the upgrade only, Teammate key": TEAMMATE_DEVICE,
+  "Right password on the upgrade, wrong in hello": OWNER,
 };
 
 const RELAY_ONLY_HOST: Profile = {
@@ -144,25 +207,46 @@ const RELAY_ONLY_HOST: Profile = {
   "Key only: revoked device": DEVICE_REVOKED,
   "Right password, Teammate key": TEAMMATE_DEVICE,
   "Right password, revoked key": DEVICE_REVOKED,
+  "Current: right password, new key": [OWNER, AUTH_REQUIRED],
+  "Current: right password, Teammate key": TEAMMATE_DEVICE,
+  "Current: right password, revoked key": DEVICE_REVOKED,
   "Invitation: new device": INVITEE_DEVICE,
+  "Invitation beside a wrong password": INVITEE_DEVICE,
+  "Wrong password, Teammate key": TEAMMATE_DEVICE,
+  "Wrong password, revoked key": DEVICE_REVOKED,
+  "Right password on the upgrade only, no key": [OWNER, AUTH_REQUIRED],
+  "Right password on the upgrade only, new key": [OWNER, AUTH_REQUIRED],
+  "Right password on the upgrade only, Teammate key": TEAMMATE_DEVICE,
+  "Wrong password on the upgrade only, Teammate key": TEAMMATE_DEVICE,
+  "Right password on the upgrade, wrong in hello": [OWNER, AUTH_REQUIRED],
 };
 
-// A client that still holds a password, on a host that has none, is refused off the relay even with a
-// valid key, because of the password on the upgrade.
+// A client that still holds a password, on a host that has none, is judged as if it sent none.
 const PROTECTED_HOST: Profile = {
   "Stable: no password": AUTH_REQUIRED,
-  "Stable: right password": [UNWANTED_BEARER_ON_UPGRADE, AUTH_REQUIRED],
-  "Stable: wrong password": [UNWANTED_BEARER_ON_UPGRADE, AUTH_REQUIRED],
-  "Nightly first sign-in: right password, new key": [UNWANTED_BEARER_ON_UPGRADE, AUTH_REQUIRED],
-  "Nightly before #14501: saved password, its key": [UNWANTED_BEARER_ON_UPGRADE, OWNER_DEVICE],
-  "Nightly before #14501: stale password, its key": [UNWANTED_BEARER_ON_UPGRADE, OWNER_DEVICE],
+  "Stable: right password": AUTH_REQUIRED,
+  "Stable: wrong password": AUTH_REQUIRED,
+  "Nightly first sign-in: right password, new key": AUTH_REQUIRED,
+  "Nightly before #14501: saved password, its key": OWNER_DEVICE,
+  "Nightly before #14501: stale password, its key": OWNER_DEVICE,
   "Key only: Owner device": OWNER_DEVICE,
   "Key only: Teammate device": TEAMMATE_DEVICE,
   "Key only: unknown device": AUTH_REQUIRED,
   "Key only: revoked device": DEVICE_REVOKED,
-  "Right password, Teammate key": [UNWANTED_BEARER_ON_UPGRADE, TEAMMATE_DEVICE],
-  "Right password, revoked key": [UNWANTED_BEARER_ON_UPGRADE, DEVICE_REVOKED],
+  "Right password, Teammate key": TEAMMATE_DEVICE,
+  "Right password, revoked key": DEVICE_REVOKED,
+  "Current: right password, new key": AUTH_REQUIRED,
+  "Current: right password, Teammate key": TEAMMATE_DEVICE,
+  "Current: right password, revoked key": DEVICE_REVOKED,
   "Invitation: new device": INVITEE_DEVICE,
+  "Invitation beside a wrong password": INVITEE_DEVICE,
+  "Wrong password, Teammate key": TEAMMATE_DEVICE,
+  "Wrong password, revoked key": DEVICE_REVOKED,
+  "Right password on the upgrade only, no key": AUTH_REQUIRED,
+  "Right password on the upgrade only, new key": AUTH_REQUIRED,
+  "Right password on the upgrade only, Teammate key": TEAMMATE_DEVICE,
+  "Wrong password on the upgrade only, Teammate key": TEAMMATE_DEVICE,
+  "Right password on the upgrade, wrong in hello": AUTH_REQUIRED,
 };
 
 /** GET /api/status with no bearer, the right password, and a wrong one. */
@@ -247,7 +331,7 @@ describe("RAMBLA_PASSWORD beside a config.json password (Docker)", () => {
     }).toEqual({
       managedByEnv: true,
       environment: OWNER,
-      file: INCORRECT_PASSWORD_ON_UPGRADE,
+      file: INCORRECT_PASSWORD,
     });
   });
 });
