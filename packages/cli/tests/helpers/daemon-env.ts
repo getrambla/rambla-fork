@@ -1,4 +1,5 @@
 import { rm } from "node:fs/promises";
+import { createIsolatedTestDaemonEnv } from "../../../server/src/test-utils/isolated-daemon-env.mjs";
 
 /** What every test daemon runs with: no relay, and speech off unless the shell turns it on. */
 export const TEST_DAEMON_ENV_DEFAULTS: Record<string, string> = {
@@ -19,10 +20,8 @@ export function isolatedDaemonEnv(input: {
   listen: string;
 }): NodeJS.ProcessEnv {
   return {
-    ...envWithoutRambla(),
+    ...createIsolatedTestDaemonEnv(envWithoutRambla(), input.ramblaHome),
     ...TEST_DAEMON_ENV_DEFAULTS,
-    HOME: input.ramblaHome,
-    USERPROFILE: input.ramblaHome,
     RAMBLA_HOME: input.ramblaHome,
     RAMBLA_LISTEN: input.listen,
     CI: "true",

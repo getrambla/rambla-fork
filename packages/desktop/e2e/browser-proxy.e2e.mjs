@@ -20,6 +20,7 @@ import { createRamblaApi } from "@getrambla/client";
 import { createHostClient } from "@getrambla/client/node";
 import { exportPublicKey, generateKeyPair, openDaemonSecureChannel } from "@getrambla/relay/e2ee";
 import { hideDeveloperToasts } from "../../app/e2e/support/developer-ui.mjs";
+import { createIsolatedTestDaemonEnv } from "../../server/src/test-utils/isolated-daemon-env.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const desktopDir = path.resolve(scriptDir, "..");
@@ -1361,14 +1362,21 @@ async function main() {
       RAMBLA_NODE_ENV: "development",
     };
 
+    const supervisorEntry = path.join(rootDir, "packages/server/scripts/supervisor-entrypoint.ts");
+    const daemonEnvFor = (name) => {
+      const home = path.join(runtimeDir, `${name}-home`);
+      fs.mkdirSync(home, { recursive: true });
+      return createIsolatedTestDaemonEnv(baseEnv, home);
+    };
+
     const localDaemon = spawnLogged(
       "local-daemon",
       process.execPath,
-      ["--import", "tsx", path.join(rootDir, "packages/server/scripts/dev-runner.ts")],
+      ["--import", "tsx", supervisorEntry, "--dev"],
       {
         cwd: rootDir,
         env: {
-          ...baseEnv,
+          ...daemonEnvFor("local-daemon"),
           RAMBLA_HOME: localHome,
           RAMBLA_LISTEN: `127.0.0.1:${localDaemonPort}`,
           RAMBLA_SERVER_ID: "e2e-local-host",
@@ -1383,11 +1391,11 @@ async function main() {
     const remoteDaemon = spawnLogged(
       "remote-daemon",
       process.execPath,
-      ["--import", "tsx", path.join(rootDir, "packages/server/scripts/dev-runner.ts")],
+      ["--import", "tsx", supervisorEntry, "--dev"],
       {
         cwd: rootDir,
         env: {
-          ...baseEnv,
+          ...daemonEnvFor("remote-daemon"),
           RAMBLA_HOME: remoteHome,
           RAMBLA_LISTEN: `127.0.0.1:${remoteDaemonPort}`,
           RAMBLA_SERVER_ID: "e2e-remote-host",
@@ -1400,11 +1408,11 @@ async function main() {
     const oldDaemon = spawnLogged(
       "old-daemon",
       process.execPath,
-      ["--import", "tsx", path.join(rootDir, "packages/server/scripts/dev-runner.ts")],
+      ["--import", "tsx", supervisorEntry, "--dev"],
       {
         cwd: rootDir,
         env: {
-          ...baseEnv,
+          ...daemonEnvFor("old-daemon"),
           RAMBLA_HOME: oldHome,
           RAMBLA_LISTEN: `127.0.0.1:${oldDaemonPort}`,
           RAMBLA_SERVER_ID: "e2e-old-host",
@@ -1417,11 +1425,11 @@ async function main() {
     const routedDaemon = spawnLogged(
       "routed-daemon",
       process.execPath,
-      ["--import", "tsx", path.join(rootDir, "packages/server/scripts/dev-runner.ts")],
+      ["--import", "tsx", supervisorEntry, "--dev"],
       {
         cwd: rootDir,
         env: {
-          ...baseEnv,
+          ...daemonEnvFor("routed-daemon"),
           RAMBLA_HOME: routedHome,
           RAMBLA_LISTEN: `127.0.0.1:${routedDaemonPort}`,
           RAMBLA_SERVER_ID: "e2e-routed-host",

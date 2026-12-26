@@ -1,0 +1,4 @@
+{
+  "id": "demo-usage",
+  "requirements": { "rambla": ">=0.11.0" }
+}

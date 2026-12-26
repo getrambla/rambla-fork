@@ -10,8 +10,8 @@ import {
   openConnection,
 } from "../support/helpers/welcome";
 
-const BROWSER_CONNECTIONS = ["Paste pairing link", "Direct connection"];
-const DESKTOP_CONNECTIONS = ["Paste pairing link", "Direct connection", "Remote SSH"];
+const BROWSER_CONNECTIONS = ["Paste invite link", "Direct connection"];
+const DESKTOP_CONNECTIONS = ["Paste invite link", "Direct connection", "Remote SSH"];
 
 test("a new user in the browser installs Rambla and connects", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -22,7 +22,7 @@ test("a new user in the browser installs Rambla and connects", async ({ page, co
     await expectInstallSteps(page, "npm", [
       "Install Rambla on your computer",
       "Start it",
-      "Enable the relay to get a pairing link",
+      "Enable the relay to get an invite link",
     ]);
     await expectConnectButtons(page, BROWSER_CONNECTIONS);
     expect(await copyInstallCommand(page, "npm", 1)).toBe("npm install -g @getrambla/cli");
@@ -55,7 +55,7 @@ test("a new user in the browser installs Rambla and connects", async ({ page, co
   });
 
   await test.step("each button opens its connection form", async () => {
-    await openConnection(page, "Paste pairing link");
+    await openConnection(page, "Paste invite link");
     await expect(page.getByTestId("pair-link-input")).toBeVisible();
     await closeConnection(page);
     await openConnection(page, "Direct connection");

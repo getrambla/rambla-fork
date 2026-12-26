@@ -40,6 +40,58 @@ export type {
   RamblaWorkspaceScriptsHandle,
 } from "./workspace-scripts/index.js";
 import {
+  subscribeAgentAttention,
+  type RamblaAgentAttentionEvent,
+  type RamblaAgentAttentionSubscription,
+} from "./agent-attention/index.js";
+export type {
+  RamblaAgentAttentionEvent,
+  RamblaAgentAttentionSubscription,
+} from "./agent-attention/index.js";
+import {
+  importAgentSession,
+  listRecentProviderSessions,
+  type RamblaAgentImportOptions,
+  type RamblaRecentProviderSessionsOptions,
+  type RamblaRecentProviderSessionsResult,
+} from "./agent-import/index.js";
+export type {
+  RamblaAgentImportOptions,
+  RamblaRecentProviderSession,
+  RamblaRecentProviderSessionsOptions,
+  RamblaRecentProviderSessionsResult,
+} from "./agent-import/index.js";
+import { createProjectActions, type RamblaProjectActions } from "./projects/index.js";
+export type {
+  RamblaProject,
+  RamblaProjectActions,
+  RamblaProjectListOptions,
+  RamblaProjectListResult,
+  RamblaProjectRemoveBlockedWorkspace,
+  RamblaProjectRemoveOptions,
+  RamblaProjectRemoveResult,
+  RamblaProjectUpdate,
+  RamblaProjectUpdateHandler,
+} from "./projects/index.js";
+import { createUsageActions, type RamblaUsageActions } from "./usage/index.js";
+export type {
+  RamblaUsageActions,
+  RamblaUsageListOptions,
+  RamblaUsageReportEntry,
+} from "./usage/index.js";
+import { parseProviderModel } from "./provider-model/index.js";
+import { createScheduleActions, type RamblaScheduleActions } from "./schedules/index.js";
+export type {
+  RamblaSchedule,
+  RamblaScheduleActions,
+  RamblaScheduleCadence,
+  RamblaScheduleCreateOptions,
+  RamblaScheduleRun,
+  RamblaScheduleSummary,
+  RamblaScheduleTarget,
+  RamblaScheduleUpdateOptions,
+} from "./schedules/index.js";
+import {
   createProviderSubagentsHandle,
   type RamblaAgentProviderSubagentsHandle,
 } from "./provider-subagents/index.js";
@@ -73,7 +125,26 @@ export type {
   HelloClientPlatform,
   WSClientType,
 };
-import type { OwnedSubscription } from "./connection/index.js";
+import {
+  closable,
+  observationResource,
+  type Own,
+  type OwnedResource,
+  type OwnedSubscription,
+} from "./connection/index.js";
+import { subscribeTimeline } from "./timeline-subscription/index.js";
+import {
+  fetchAllAgentTimeline,
+  iterateAgentTimelinePages,
+  type RamblaAgentTimelineFetchAllOptions,
+  type RamblaAgentTimelineFetchAllResult,
+  type RamblaAgentTimelinePagesOptions,
+} from "./timeline-paging/index.js";
+export type {
+  RamblaAgentTimelineFetchAllOptions,
+  RamblaAgentTimelineFetchAllResult,
+  RamblaAgentTimelinePagesOptions,
+};
 export type { OwnedSubscription, SubscriptionObserver } from "./connection/index.js";
 import type { DaemonClientConfig } from "./daemon-client.js";
 export type { FrameCodec } from "@getrambla/protocol/frame-transport";
@@ -97,15 +168,12 @@ import type {
   ProviderControlsListRequestMessage,
   ProviderControlsListResponseMessage,
   ListProviderModelsResponseMessage,
-  ProjectListRequestMessage,
-  ProjectListResponseMessage,
   ListProviderModesResponseMessage,
   MutableDaemonConfig,
   MutableDaemonConfigPatch,
   ProviderDiagnosticResponseMessage,
   ProviderUsageListResponseMessage,
   ProjectPlacementPayload,
-  WorkspaceProjectDescriptorPayload,
   RefreshProvidersSnapshotResponseMessage,
   SessionOutboundMessage,
   WorkspaceDescriptorPayload,
@@ -138,6 +206,7 @@ export type { RamblaRequestOptions };
 export {
   AgentProviderSwitchError,
   DaemonRpcError,
+  DictationStreamError,
   HostFeatureUnsupportedError,
   buildDeviceAuthTranscript,
   createMemoryDeviceKeyStore,
@@ -151,7 +220,9 @@ export {
   type AccessSessionEvictTarget,
   type DeviceKeypair,
   type DeviceKeyStore,
+  type DictationStreamErrorOptions,
   type PerDaemonDeviceKeys,
+  type StartDictationStreamOptions,
 } from "./daemon-client.js";
 export type {
   AccessAccountAvatarGetResponse,
@@ -185,6 +256,7 @@ export {
   ARCHIVE_HEAD_LIMIT,
   ArchivedAgentHead,
   ArchivedWorkspaceHead,
+  LiveHeartbeatCollection,
 } from "@getrambla/protocol/sync/resources";
 export type {
   SyncCollectionDescriptor,
@@ -195,7 +267,13 @@ export type {
   SyncUpdatePayload,
 } from "@getrambla/protocol/sync/descriptor";
 export {
+  type CollectionReducer,
   type CollectionState,
+  createCollectionReducer,
+  decodePersistedSyncState,
+  encodePersistedSyncState,
+  formatSyncPartitionKey,
+  parseSyncPartitionKey,
   type PersistedSyncState,
   type SyncBackoff,
   type SyncOptimisticHandle,
@@ -225,6 +303,9 @@ export type {
   RamblaTerminalCaptureOptions,
   RamblaTerminalCaptureResult,
   RamblaWorkspaceTerminalActions,
+  RamblaTerminalStreamEvent,
+  RamblaTerminalSubscribeOptions,
+  RamblaTerminalSubscription,
 } from "./terminals/index.js";
 import type { PluginTimelineItem } from "@getrambla/protocol/agent-types";
 import type {
@@ -239,6 +320,7 @@ import type {
   AgentForkContextPayload,
   FetchAgentTimelineCursor,
   FetchAgentTimelineDirection,
+  FetchAgentTimelineOptions,
   FetchAgentTimelinePayload,
   FetchAgentTimelineProjection,
   SendMessageOptions,
@@ -299,17 +381,6 @@ export interface RamblaClientConfig {
 export type RamblaWorkspace = WorkspaceDescriptorPayload;
 export type RamblaAgent = AgentSnapshotPayload;
 export type RamblaAgentListOptions = FetchAgentsOptions;
-export type RamblaProject = WorkspaceProjectDescriptorPayload;
-export type RamblaProjectListOptions = Omit<ProjectListRequestMessage, "type" | "requestId"> & {
-  requestId?: string;
-};
-export type RamblaProjectListResult = ProjectListResponseMessage["payload"];
-export type RamblaProjectUpdate = Extract<
-  SessionOutboundMessage,
-  { type: "project.update" }
->["payload"];
-export type RamblaProjectUpdateHandler = (update: RamblaProjectUpdate) => void;
-
 export interface RamblaAgentListResult {
   subscription?: OwnedSubscription<RamblaAgentListResult>;
   requestId: string;
@@ -424,11 +495,6 @@ export interface RamblaWorkspaceHandle {
   subscribe(handler: (update: RamblaWorkspaceUpdate) => void): () => void;
 }
 
-export interface RamblaProjectActions {
-  list(options?: RamblaProjectListOptions): Promise<RamblaProjectListResult>;
-  subscribe(handler: RamblaProjectUpdateHandler): () => void;
-}
-
 export interface RamblaWorkspaceActions {
   /** The host's catalog of workspace labels. */
   readonly labels: RamblaWorkspaceLabelActions;
@@ -536,6 +602,8 @@ export interface RamblaAgentTimelineRefetchOptions {
   requestId?: string;
   /** How long to wait for the host to answer. */
   timeoutMs?: number;
+  /** Cancels the request if aborted before the host answers. */
+  signal?: AbortSignal;
 }
 
 export interface RamblaAgentTimelineSearchOptions extends RamblaRequestOptions {
@@ -714,6 +782,23 @@ export interface RamblaAgentTimelineHandle {
    * that value.
    */
   refetch(options?: RamblaAgentTimelineRefetchOptions): Promise<FetchAgentTimelinePayload>;
+  /**
+   * Walks bounded timeline pages one RPC at a time (`tail` -> `before`, or `after` when starting
+   * forward from a cursor). Validates monotonic cursors, honors `signal`, rejects if history resets
+   * or changes epoch mid-walk, and never issues `limit: 0`.
+   */
+  pages(options?: RamblaAgentTimelinePagesOptions): AsyncIterable<FetchAgentTimelinePayload>;
+  /**
+   * Fetches timeline history into memory in chronological order by walking bounded `pages()` RPCs.
+   * Never issues an unbounded `limit: 0` request.
+   *
+   * Avoid on long chats: buffering an entire history uses memory proportional to chat length and
+   * issues many round trips. Prefer `refetch()` for a single recent window or `pages()` to stream
+   * and stop early. Pass `maxEntries` and `signal` when you must bound work.
+   */
+  fetchAll(
+    options?: RamblaAgentTimelineFetchAllOptions,
+  ): Promise<RamblaAgentTimelineFetchAllResult>;
   /**
    * Delivers live events only. After reconnect, subscription_restored precedes
    * subsequent updates. History may have been missed; use refetch() to request
@@ -919,11 +1004,25 @@ export interface RamblaAgentActions {
   list(options?: RamblaAgentListOptions): Promise<RamblaAgentListResult>;
   ref(agent: string | RamblaAgent): RamblaAgentHandle;
   create(options: RamblaAgentCreateOptions): Promise<RamblaAgentHandle>;
+  /** Lists provider sessions that no agent holds and `import` can bring in. */
+  listRecentProviderSessions(
+    options?: RamblaRecentProviderSessionsOptions,
+  ): Promise<RamblaRecentProviderSessionsResult>;
+  /** Imports a provider session as an agent. */
+  import(options: RamblaAgentImportOptions): Promise<RamblaAgentHandle>;
   /**
    * Local event subscription over the low-level driver's agent_update stream.
    * The returned function only removes this SDK listener.
    */
   subscribe(handler: RamblaAgentUpdateHandler): () => void;
+  /**
+   * Calls `listener` with the host's attention alerts: an agent finished, failed or asks for
+   * permission. Not every turn raises one. Delivers live events only: await `ready` before starting work whose outcome you must hear about. Release it by
+   * calling it, with `release()`, or by disposing the API.
+   */
+  subscribeAttention(
+    listener: (event: RamblaAgentAttentionEvent) => void,
+  ): RamblaAgentAttentionSubscription;
 }
 
 export type RamblaProviderModelsResult = ListProviderModelsResponseMessage["payload"];
@@ -1003,6 +1102,7 @@ export interface RamblaProviderActions {
     provider: RamblaAgentProvider,
     options?: { requestId?: string },
   ): Promise<RamblaProviderDiagnosticResult>;
+  /** @deprecated Use `rambla.usage.list()`. */
   listUsage(options?: RamblaProviderUsageOptions): Promise<RamblaProviderUsageResult>;
   subscribe(handler: (update: RamblaProviderSnapshotUpdate) => void): () => void;
 }
@@ -1080,6 +1180,10 @@ export interface RamblaApi {
   readonly projects: RamblaProjectActions;
   readonly agents: RamblaAgentActions;
   readonly providers: RamblaProviderActions;
+  /** Quota and balance reports for the accounts on the host. Needs the `daemon.read` permission. */
+  readonly usage: RamblaUsageActions;
+  /** Prompts the host runs on a cron cadence. Needs the `automation.manage` permission. */
+  readonly schedules: RamblaScheduleActions;
   readonly config: RamblaConfigActions;
 }
 
@@ -1154,7 +1258,7 @@ export function createRamblaApi(
   daemonClient: DaemonClient,
   scopeOptions?: { signal?: AbortSignal },
 ): RamblaApi {
-  const handles = new Set<{ release(): Promise<void> }>();
+  const resources = new Set<OwnedResource<unknown>>();
   const agentListeners = new Set<RamblaAgentUpdateHandler>();
   const workspaceListeners = new Set<RamblaWorkspaceUpdateHandler>();
   const lifetime = new AbortController();
@@ -1164,17 +1268,16 @@ export function createRamblaApi(
     daemonClient.assertOpen();
     throw new Error("Rambla API is disposed");
   };
-  const own = <T extends { release(): Promise<void> }>(create: () => T): T => {
+  // dispose() releases what is still open. `closed` forgets the rest, however each one ended.
+  const own: Own = (create) => {
     assertActive();
-    const handle = create();
-    handles.add(handle);
-    const release = handle.release.bind(handle);
-    handle.release = async () => {
-      await release();
-      handles.delete(handle);
-    };
-    return handle;
+    const resource = create();
+    resources.add(resource);
+    void resource.closed.then(() => resources.delete(resource));
+    return resource.handle;
   };
+  const ownObservation = <T extends OwnedSubscription<unknown>>(create: () => T): T =>
+    own(() => observationResource(create()));
   const listenAgents = (handler: RamblaAgentUpdateHandler) => {
     assertActive();
     agentListeners.add(handler);
@@ -1192,8 +1295,13 @@ export function createRamblaApi(
   const createAgentHandle = createAgentHandleFactory(
     daemonClient,
     listenAgents,
-    (agentId, handler) => own(() => daemonClient.subscribeAgentTimeline(agentId, handler)),
-    () => own(() => daemonClient.observeAgentBackgroundWork()),
+    (agentId, handler) =>
+      own(() =>
+        subscribeTimeline(agentId, daemonClient.observeTimeline([agentId]), handler, (error) =>
+          console.error("Timeline subscription cleanup failed", error),
+        ),
+      ),
+    () => ownObservation(() => daemonClient.observeAgentBackgroundWork()),
     own,
   );
   const createAgent = async (
@@ -1211,13 +1319,17 @@ export function createRamblaApi(
     );
     return createAgentHandle(agent);
   };
-  const terminals = createTerminalActions(daemonClient, async (workspaceId) => {
-    const workspace = await createWorkspaceHandle(workspaceId).refresh();
-    if (!workspace?.workspaceDirectory) {
-      throw new Error(`Workspace ${workspaceId} is not active or has no available directory`);
-    }
-    return workspace.workspaceDirectory;
-  });
+  const terminals = createTerminalActions(
+    daemonClient,
+    async (workspaceId) => {
+      const workspace = await createWorkspaceHandle(workspaceId).refresh();
+      if (!workspace?.workspaceDirectory) {
+        throw new Error(`Workspace ${workspaceId} is not active or has no available directory`);
+      }
+      return workspace.workspaceDirectory;
+    },
+    own,
+  );
   const createWorkspaceHandle = createWorkspaceHandleFactory(
     daemonClient,
     createAgent,
@@ -1232,9 +1344,9 @@ export function createRamblaApi(
     scopeOptions?.signal?.removeEventListener("abort", abort);
     agentListeners.clear();
     workspaceListeners.clear();
-    disposal = Promise.allSettled([...handles].map((handle) => handle.release())).then(
+    disposal = Promise.allSettled([...resources].map((resource) => resource.release())).then(
       (results) => {
-        handles.clear();
+        resources.clear();
         const failures = results.flatMap((result) =>
           result.status === "rejected" ? [result.reason] : [],
         );
@@ -1252,7 +1364,7 @@ export function createRamblaApi(
   else scopeOptions?.signal?.addEventListener("abort", abort, { once: true });
 
   const observeEvents: DaemonClient["observeEvents"] = (events, options) =>
-    own(() => daemonClient.observeEvents(events, options));
+    ownObservation(() => daemonClient.observeEvents(events, options));
 
   const subscribeEvent = (
     event: "project.update" | "providers_snapshot_update",
@@ -1280,7 +1392,7 @@ export function createRamblaApi(
     if (!options?.subscribe) return daemonClient.fetchWorkspaces(options);
     if (options.subscribe.subscriptionId !== undefined)
       throw new Error("Subscription IDs are assigned by the host");
-    const subscription = own(() => daemonClient.observeWorkspaces(options));
+    const subscription = ownObservation(() => daemonClient.observeWorkspaces(options));
     subscription.subscribe({
       snapshot: () => {},
       update: (message) => {
@@ -1302,7 +1414,7 @@ export function createRamblaApi(
     if (!options?.subscribe) return daemonClient.fetchAgents(options);
     if (options.subscribe.subscriptionId !== undefined)
       throw new Error("Subscription IDs are assigned by the host");
-    const subscription = own(() => daemonClient.observeAgents(options));
+    const subscription = ownObservation(() => daemonClient.observeAgents(options));
     subscription.subscribe({
       snapshot: () => {},
       update: (message) => {
@@ -1323,14 +1435,7 @@ export function createRamblaApi(
     }),
     observeEvents,
     terminals,
-    projects: {
-      list: (options) => daemonClient.listProjects(options),
-      subscribe: (handler) => {
-        return subscribeEvent("project.update", (message) => {
-          if (message.type === "project.update") handler(message.payload);
-        });
-      },
-    },
+    projects: createProjectActions({ client: daemonClient, subscribeEvent }),
     workspaces: {
       labels: createWorkspaceLabelActions({ client: daemonClient, own }),
       listArchived: (options) => listArchivedWorkspaces(daemonClient, options),
@@ -1369,12 +1474,16 @@ export function createRamblaApi(
       list: listAgents,
       ref: (agent) => createAgentHandle(agent),
       create: (options) => createAgent(options),
+      listRecentProviderSessions: (options) => listRecentProviderSessions(daemonClient, options),
+      import: async (options) => createAgentHandle(await importAgentSession(daemonClient, options)),
       subscribe: listenAgents,
+      subscribeAttention: (listener) =>
+        subscribeAgentAttention({ client: daemonClient, own, listener }),
     },
     authentication: {
       ...daemonClient.authentication,
       observeSources: (options) =>
-        own(() =>
+        ownObservation(() =>
           daemonClient.authentication.observeSources({
             signal: options?.signal
               ? AbortSignal.any([lifetime.signal, options.signal])
@@ -1382,7 +1491,7 @@ export function createRamblaApi(
           }),
         ),
       observeAttempt: (id, options) =>
-        own(() =>
+        ownObservation(() =>
           daemonClient.authentication.observeAttempt(id, {
             signal: options?.signal
               ? AbortSignal.any([lifetime.signal, options.signal])
@@ -1419,6 +1528,8 @@ export function createRamblaApi(
         });
       },
     },
+    usage: createUsageActions(daemonClient),
+    schedules: createScheduleActions(daemonClient),
     config: {
       get: (requestId) => daemonClient.getDaemonConfig(requestId),
       patch: (patch, requestId) => daemonClient.patchDaemonConfig(patch, requestId),
@@ -1432,7 +1543,7 @@ export function createRamblaApi(
       accounts: {
         list: () => daemonClient.listAccessAccounts(),
         observe: (listener) => {
-          const subscription = own(() => daemonClient.observeAccessAccounts());
+          const subscription = ownObservation(() => daemonClient.observeAccessAccounts());
           attachAccessAccountsListener(subscription, listener);
           return () => {
             void subscription
@@ -1642,9 +1753,9 @@ function subscribeAgentObservation<T>(
 function createAgentHandleFactory(
   daemonClient: DaemonClient,
   listen: (handler: RamblaAgentUpdateHandler) => () => void,
-  subscribeTimeline: DaemonClient["subscribeAgentTimeline"],
+  subscribeAgentTimeline: DaemonClient["subscribeAgentTimeline"],
   observeBackgroundWork: () => ReturnType<DaemonClient["observeAgentBackgroundWork"]>,
-  own: <T extends { release(): Promise<void> }>(create: () => T) => T,
+  own: Own,
 ): AgentHandleFactory {
   return (agent) => {
     const id = typeof agent === "string" ? agent : agent.id;
@@ -1661,6 +1772,14 @@ function createAgentHandleFactory(
       }
     };
 
+    const fetchTimelinePageWithSnapshot = async (options: FetchAgentTimelineOptions = {}) => {
+      const result = await daemonClient.fetchAgentTimeline(id, options);
+      if (result.agent) {
+        current = result.agent;
+      }
+      return result;
+    };
+
     let serverId = daemonClient.getLastServerInfoMessage()?.serverId;
     const handle: RamblaAgentHandle = {
       id,
@@ -1671,18 +1790,15 @@ function createAgentHandleFactory(
       },
       timeline: {
         append: (item) => daemonClient.appendAgentTimelineItem(id, item),
-        refetch: async ({ requestId, timeoutMs, ...options } = {}) => {
-          const result = await daemonClient.fetchAgentTimeline(id, {
+        refetch: ({ requestId, timeoutMs, ...options } = {}) =>
+          fetchTimelinePageWithSnapshot({
             ...options,
             ...toRequestOptions({ requestId, timeoutMs }),
-          });
-          if (result.agent) {
-            current = result.agent;
-          }
-          return result;
-        },
+          }),
+        pages: (options) => iterateAgentTimelinePages(fetchTimelinePageWithSnapshot, options),
+        fetchAll: (options) => fetchAllAgentTimeline(fetchTimelinePageWithSnapshot, options),
         subscribe: (handler) =>
-          subscribeTimeline(id, (message) => {
+          subscribeAgentTimeline(id, (message) => {
             switch (message.type) {
               case "agent_stream":
                 return handler(message.payload);
@@ -1758,8 +1874,8 @@ function createAgentHandleFactory(
           let lastReportedError: Error | null = null;
           const deliver = () => {
             const snapshot = store.getSnapshot();
-            if (snapshot.status === "error") {
-              if (snapshot.error && snapshot.error !== lastReportedError) {
+            if (snapshot.error) {
+              if (snapshot.error !== lastReportedError) {
                 lastReportedError = snapshot.error;
                 if (options?.onError) options.onError(snapshot.error);
                 else console.error("Agent queue subscription failed", snapshot.error);
@@ -1773,13 +1889,10 @@ function createAgentHandleFactory(
             lastDelivered = snapshot.data;
             listener({ held: snapshot.data.meta.held, items: [...snapshot.data.items] });
           };
-          const subscription = own(() => {
-            const unsubscribe = store.subscribe(deliver);
-            return { release: async () => unsubscribe() };
-          });
+          const release = own(() => closable(store.subscribe(deliver)));
           deliver();
           return () => {
-            void subscription.release();
+            void release();
           };
         },
       },
@@ -2086,17 +2199,6 @@ function encodeParent(
   return address.serverId === serverId
     ? { callerAgentId: address.agentId, labels: parentAddressLabels(address) }
     : { labels: parentAddressLabels(address) };
-}
-
-function parseProviderModel(selection: string): { provider: string; model: string } {
-  const separator = selection.indexOf("/");
-  if (separator <= 0 || separator === selection.length - 1) {
-    throw new Error('Expected config.provider in "provider/model" format');
-  }
-  return {
-    provider: selection.slice(0, separator),
-    model: selection.slice(separator + 1),
-  };
 }
 
 async function listProviderUsage(

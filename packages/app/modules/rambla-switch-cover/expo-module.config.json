@@ -1,0 +1,5 @@
+{
+  "platforms": ["android", "ios"],
+  "android": { "modules": ["sh.rambla.switchcover.RamblaSwitchCoverModule"] },
+  "ios": { "modules": ["RamblaSwitchCoverModule"] }
+}

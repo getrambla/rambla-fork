@@ -1,6 +1,6 @@
-// Differential test: the same byte stream goes into xterm.js (what Rambla runs today) and into
-// libghostty-vt. Ghostty's replay is then played into a fresh xterm.js, as a Rambla client would,
-// and must show what the xterm.js reference shows.
+// Differential test: the same byte stream goes into xterm.js (standing in for Rambla's xterm.js
+// clients) and into libghostty-vt. Ghostty's replay is then played into a fresh xterm.js, as a
+// Rambla client would, and must show what the xterm.js reference shows.
 import { beforeAll, describe, expect, it } from "vitest";
 import { plainRows } from "./plain-rows.js";
 import { loadGhosttyVtModule, type GhosttyVtModule } from "./index.js";

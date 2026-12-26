@@ -19,6 +19,7 @@ import { join } from "path";
 import { fileURLToPath } from "url";
 import { ChildProcess, spawn } from "child_process";
 import { readDaemonInstance } from "@getrambla/server/daemon-control";
+import { createIsolatedTestDaemonEnv } from "../../../server/src/test-utils/isolated-daemon-env.mjs";
 import { envWithoutRambla, TEST_DAEMON_ENV_DEFAULTS } from "./daemon-env.ts";
 
 export interface TestDaemonContext {
@@ -246,7 +247,7 @@ export async function startTestDaemon(options?: {
   const daemonProcess = spawn(process.execPath, [TSX_ENTRY, cliSrcPath, "daemon", "run"], {
     cwd: options?.cwd,
     env: {
-      ...envWithoutRambla(options?.baseEnv),
+      ...createIsolatedTestDaemonEnv(envWithoutRambla(options?.baseEnv), ramblaHome),
       ...TEST_DAEMON_ENV_DEFAULTS,
       RAMBLA_HOME: ramblaHome,
       RAMBLA_LISTEN: `${TEST_DAEMON_HOST}:${requestedPort}`,
@@ -362,7 +363,7 @@ export async function runRamblaCli(
   return new Promise((resolve, reject) => {
     const proc = spawn(process.execPath, [TSX_ENTRY, cliSrcPath, ...args], {
       env: {
-        ...envWithoutRambla(),
+        ...createIsolatedTestDaemonEnv(envWithoutRambla(), ctx.ramblaHome),
         ...TEST_DAEMON_ENV_DEFAULTS,
         RAMBLA_HOME: ctx.ramblaHome,
         ...options?.env,

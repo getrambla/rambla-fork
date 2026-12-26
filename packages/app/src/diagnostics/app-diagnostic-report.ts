@@ -1,7 +1,10 @@
+import { DaemonRpcError } from "@getrambla/client";
+import { describeDaemonRpcError } from "@getrambla/client/internal/daemon-client";
 import { RELAY_ROUTE_ID_PATTERN } from "@getrambla/protocol/connection-offer";
 import type { ServerInfoStatusPayload } from "@getrambla/protocol/messages";
 import type { HostRuntimeSnapshot } from "@/runtime/host-runtime";
 import type { HostConnection, HostProfile } from "@/types/host-connection";
+import { toErrorMessage } from "@/utils/error-messages";
 
 interface DiagnosticEntry {
   label: string;
@@ -15,6 +18,11 @@ function formatDiagnosticBoolean(value: boolean | undefined): string {
 
 export function formatDiagnosticSection(title: string, entries: DiagnosticEntry[]): string {
   return [title, ...entries.map((entry) => `  ${entry.label}: ${entry.value}`)].join("\n");
+}
+
+/** A report also says which request the host refused; `message` is only what the host said. */
+export function formatDiagnosticError(error: unknown): string {
+  return error instanceof DaemonRpcError ? describeDaemonRpcError(error) : toErrorMessage(error);
 }
 
 export function formatAppDiagnosticHeader(input: {

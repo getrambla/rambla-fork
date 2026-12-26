@@ -2,6 +2,7 @@ import type { PluginText } from "@getrambla/plugin/client";
 import type { RamblaApi } from "@getrambla/client";
 import type { QueryClient } from "@tanstack/react-query";
 import type { PluginRequirements } from "@getrambla/protocol/messages";
+import type { PluginMarkdownMatcher } from "./markdown-matchers/contribution";
 import type {
   PluginAttachmentSourceContribution as SDKPluginAttachmentSourceContribution,
   PluginCleanup,
@@ -121,6 +122,7 @@ export interface EvaluatedPlugin {
   themes: PluginThemeContribution[];
   chatFooterItems: PluginChatFooterItemContribution[];
   codeBlockRenderers: PluginCodeBlockRendererContribution[];
+  markdownMatchers: PluginMarkdownMatcher[];
   timelineTransformers: PluginTimelineTransformerContribution[];
   timelineRenderers: PluginTimelineRendererContribution[];
   notificationOpenHandlers: PluginNotificationOpenHandler[];

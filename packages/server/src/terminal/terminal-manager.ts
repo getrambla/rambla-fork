@@ -10,8 +10,10 @@ import {
   type TerminalActivityTransition,
   type TerminalSession,
 } from "./terminal.js";
+import { createTerminalId } from "@getrambla/protocol/terminal-id";
+import { TerminalIdInUseError } from "./terminal-id-in-use-error.js";
 import { type CaptureTerminalLinesResult } from "./terminal-capture.js";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { resolve, sep } from "node:path";
 import { assertAbsolutePath, isSameOrDescendantPath } from "../server/path-utils.js";
 import type { TerminalDefaultColors } from "@getrambla/protocol/messages";
@@ -228,6 +230,16 @@ export function createTerminalManager(
     return bestMatchRoot ? defaultEnvByRootCwd.get(bestMatchRoot) : undefined;
   }
 
+  // A token is held from the start of a creation until the terminal is removed, so this also
+  // sees a creation still in flight.
+  function resolveNewTerminalId(requestedId: string | undefined): string {
+    const terminalId = requestedId ?? createTerminalId();
+    if (terminalActivityTokenById.has(terminalId)) {
+      throw new TerminalIdInUseError();
+    }
+    return terminalId;
+  }
+
   function registerSession(session: LocalTerminalSession): LocalTerminalSession {
     terminalsById.set(session.id, session);
     const unsubscribeExit = session.onExit(() => {
@@ -374,7 +386,7 @@ export function createTerminalManager(
       const inheritedEnv = resolveDefaultEnvForCwd(options.cwd);
       const mergedEnv =
         inheritedEnv || options.env ? { ...inheritedEnv, ...options.env } : undefined;
-      const terminalId = options.id ?? randomUUID();
+      const terminalId = resolveNewTerminalId(options.id);
       const activityToken = options.activityToken ?? createActivityToken();
       const terminalActivityUrl =
         options.activityUrl === undefined

@@ -2532,6 +2532,42 @@ describe("provider instance SDK boundary", () => {
   });
 });
 
+describe("plugin Markdown matcher SDK boundary", () => {
+  it("accepts a matcher whose press narrows by context", () => {
+    expect(
+      typeErrors(`
+      import type { PluginCleanup } from "@getrambla/plugin";
+      import { type PluginClientContext, type PluginMarkdownMatcherContribution, type PluginMarkdownMatcherPressContext, type PluginMarkdownMatcherStyle } from "@getrambla/plugin/client";
+      const style: PluginMarkdownMatcherStyle = { color: "statusWarning", backgroundColor: "surface2", underline: true };
+      // @ts-expect-error colors are theme color names
+      const literal: PluginMarkdownMatcherStyle = { color: "#ff0000" };
+      function press(context: PluginMarkdownMatcherPressContext) {
+        const text: string = context.match.text;
+        context.openScreen({ screenId: "issue", params: { id: text } });
+        if (context.context === "global") {
+          // @ts-expect-error a global press has no workspace
+          context.workspace;
+          return;
+        }
+        context.workspaceLayout.open({ panelId: "issue" });
+        context.workspace.id.toUpperCase();
+        if (context.context === "agent") context.agent.id.toUpperCase();
+      }
+      export default function contribute(client: PluginClientContext) {
+        const contribution: PluginMarkdownMatcherContribution = { id: "issue", pattern: /\\bENG-\\d+\\b/, style, onPress: press };
+        const remove: PluginCleanup = client.addMarkdownMatcher(contribution);
+        client.addMarkdownMatcher({ id: "async", pattern: /\\bOPS-\\d+\\b/, async onPress() {} });
+        // @ts-expect-error a pattern is a RegExp
+        client.addMarkdownMatcher({ id: "text", pattern: "OPS", onPress: press });
+        // @ts-expect-error a matcher does something when pressed
+        client.addMarkdownMatcher({ id: "inert", pattern: /\\bOPS\\b/ });
+        return remove;
+      }
+    `),
+    ).toEqual([]);
+  });
+});
+
 describe("plugin code block renderer SDK boundary", () => {
   it("narrows a renderer's input by where the Markdown is shown", () => {
     expect(
@@ -2584,6 +2620,106 @@ describe("plugin code block renderer SDK boundary", () => {
   }, 30_000);
 });
 
+/** Type source shared by the fixtures that prove a public union carries no wire keys. */
+const LEAKED_KEYS_HELPER = `// Collected per variant: a key on any one member of the union is a leak.
+      type Leaked<U, K extends PropertyKey> = U extends unknown ? Extract<keyof U, K> : never;`;
+
+describe("plugin usage SDK boundary", () => {
+  it("types usage listing for client and server plugins with one selector and no wire fields", () => {
+    expect(
+      typeErrors(`
+      import type { RamblaApi, RamblaUsageListOptions, RamblaUsageReportEntry } from "@getrambla/client";
+      import { useRambla } from "@getrambla/plugin/client";
+      import type { PluginHandlerContext, PluginServerContext } from "@getrambla/plugin/server";
+
+      ${LEAKED_KEYS_HELPER}
+      type Listed = Awaited<ReturnType<RamblaApi["usage"]["list"]>>;
+      const resultIsWireFree: [Leaked<Listed, "requestId">] extends [never] ? true : false = true;
+      // @ts-expect-error control: the result does have this key, and the check sees it
+      const control: [Leaked<Listed, "reports">] extends [never] ? true : false = true;
+
+      async function read(rambla: RamblaApi) {
+        const options: RamblaUsageListOptions = { forceRefresh: true, requestId: "r", timeoutMs: 1 };
+        const { reports }: { reports: RamblaUsageReportEntry[] } = await rambla.usage.list(options);
+        await rambla.usage.list({ agentId: "agent" });
+        await rambla.usage.list({
+          reportIds: ["codex"],
+          onReport: (entry: RamblaUsageReportEntry) => entry.report.status,
+        });
+        // @ts-expect-error a list selects by agent or by report ID, not both
+        await rambla.usage.list({ agentId: "agent", reportIds: ["codex"] });
+        return reports.map((entry) => {
+          const status: "available" | "unavailable" | "error" | "not_fetched" = entry.report.status;
+          return status;
+        });
+      }
+
+      export function contribute(server: PluginServerContext, context: PluginHandlerContext) {
+        return [read(server.rambla), read(context.rambla), read(useRambla())];
+      }
+    `),
+    ).toEqual([]);
+  }, 30_000);
+});
+
+describe("plugin project management SDK boundary", () => {
+  it("types project add, rename and remove for client and server plugins without wire fields", () => {
+    expect(
+      typeErrors(`
+      import type {
+        RamblaApi,
+        RamblaProject,
+        RamblaProjectRemoveBlockedWorkspace,
+        RamblaProjectRemoveOptions,
+        RamblaProjectRemoveResult,
+      } from "@getrambla/client";
+      import { useRambla } from "@getrambla/plugin/client";
+      import type { PluginHandlerContext, PluginServerContext } from "@getrambla/plugin/server";
+
+      ${LEAKED_KEYS_HELPER}
+      type Envelope = "requestId" | "projectId" | "accepted" | "error";
+      type Renamed = Awaited<ReturnType<RamblaApi["projects"]["rename"]>>;
+      type Removed = Awaited<ReturnType<RamblaApi["projects"]["remove"]>>;
+      const resultsAreWireFree: [
+        Leaked<RamblaProjectRemoveResult | Renamed | Removed, Envelope>,
+      ] extends [never]
+        ? true
+        : false = true;
+      // @ts-expect-error control: only one variant has this key, and the check still sees it
+      const control: [Leaked<Removed, "blocked">] extends [never]
+        ? true
+        : false = true;
+
+      async function manage(rambla: RamblaApi) {
+        const project: RamblaProject = await rambla.projects.add("/repo", { timeoutMs: 1_000 });
+        const renamed: { customName: string | null } = await rambla.projects.rename(
+          project.projectId,
+          null,
+        );
+        const options: RamblaProjectRemoveOptions = { force: false, requestId: "r", timeoutMs: 1 };
+        const result: RamblaProjectRemoveResult = await rambla.projects.remove(
+          project.projectId,
+          options,
+        );
+        const removed: string[] = result.removedWorkspaceIds;
+        // @ts-expect-error only a blocked removal carries warnings
+        result.blocked;
+        if (result.status === "blocked") {
+          const blocked: RamblaProjectRemoveBlockedWorkspace[] = result.blocked;
+          const archived: string[] = result.removedWorkspaceIds;
+          return [renamed, archived, blocked.flatMap((entry) => entry.warnings[0].message)];
+        }
+        return [renamed, removed];
+      }
+
+      export function contribute(server: PluginServerContext, context: PluginHandlerContext) {
+        return [manage(server.rambla), manage(context.rambla), manage(useRambla())];
+      }
+    `),
+    ).toEqual([]);
+  }, 30_000);
+});
+
 describe("plugin workspace management SDK boundary", () => {
   it("types attention, recovery, labels and scripts for client and server plugins without wire fields", () => {
     expect(
@@ -2600,8 +2736,7 @@ describe("plugin workspace management SDK boundary", () => {
       import { useRambla } from "@getrambla/plugin/client";
       import type { PluginHandlerContext, PluginServerContext } from "@getrambla/plugin/server";
 
-      // Collected per variant: a key on any one member of the union is a leak.
-      type Leaked<U, K extends PropertyKey> = U extends unknown ? Extract<keyof U, K> : never;
+      ${LEAKED_KEYS_HELPER}
       type WireField = "kind" | "sync" | "seq" | "subscriptionId" | "generation" | "requestId";
       const updateIsWireFree: [Leaked<RamblaWorkspaceLabelUpdate, WireField>] extends [never]
         ? true
@@ -2659,6 +2794,281 @@ describe("plugin workspace management SDK boundary", () => {
       export default function contribute(server: PluginServerContext) {
         void manage(server.rambla);
         return () => {};
+      }
+    `),
+    ).toEqual([]);
+  }, 30_000);
+});
+
+describe("plugin terminal stream SDK boundary", () => {
+  it("types terminal rename and streaming for client and server plugins without the wire slot", () => {
+    expect(
+      typeErrors(`
+      import type {
+        RamblaApi,
+        RamblaTerminalStreamEvent,
+        RamblaTerminalSubscription,
+      } from "@getrambla/client";
+      import { useRambla } from "@getrambla/plugin/client";
+      import type { PluginHandlerContext, PluginServerContext } from "@getrambla/plugin/server";
+
+      ${LEAKED_KEYS_HELPER}
+      type WireField = "slot" | "subscriptionId" | "terminalId" | "opcode" | "payload";
+      const eventIsWireFree: [Leaked<RamblaTerminalStreamEvent, WireField>] extends [never]
+        ? true
+        : false = true;
+      type ReplayEvent = Extract<RamblaTerminalStreamEvent, { type: "replay" }>["replay"];
+      const replayIsWireFree: [Leaked<ReplayEvent, WireField>] extends [never] ? true : false = true;
+      // @ts-expect-error control: only one variant has this key, and the check still sees it
+      const control: [Leaked<RamblaTerminalStreamEvent, "data">] extends [never] ? true : false = true;
+
+      async function drive(rambla: RamblaApi) {
+        const terminal = rambla.terminals.ref("term");
+        await terminal.rename("build", { requestId: "rename", timeoutMs: 1_000 });
+        const title: string | undefined = terminal.current()?.title;
+        const stream: RamblaTerminalSubscription = terminal.subscribe(
+          (event) => {
+            if (event.type === "output") {
+              const bytes: Uint8Array = event.data;
+              // @ts-expect-error the stream slot stays inside the client
+              event.slot;
+              return bytes;
+            }
+            if (event.type === "replay") return event.replay.type;
+            return event.error;
+          },
+          { restore: { mode: "live" }, signal: new AbortController().signal, requestId: "stream" },
+        );
+        await stream.ready;
+        await stream.release();
+        stream();
+        return title;
+      }
+
+      export function contribute(server: PluginServerContext, context: PluginHandlerContext) {
+        return [drive(server.rambla), drive(context.rambla), drive(useRambla())];
+      }
+    `),
+    ).toEqual([]);
+  }, 30_000);
+});
+
+describe("plugin schedules SDK boundary", () => {
+  it("types schedules for client and server plugins without the self target or wire fields", () => {
+    expect(
+      typeErrors(`
+      import type {
+        RamblaAgentConfig,
+        RamblaApi,
+        RamblaSchedule,
+        RamblaScheduleCadence,
+        RamblaScheduleCreateOptions,
+        RamblaScheduleRun,
+        RamblaScheduleSummary,
+        RamblaScheduleTarget,
+        RamblaScheduleUpdateOptions,
+      } from "@getrambla/client";
+      import { useRambla } from "@getrambla/plugin/client";
+      import type { PluginHandlerContext, PluginServerContext } from "@getrambla/plugin/server";
+
+      ${LEAKED_KEYS_HELPER}
+      type WireField = "type" | "scheduleId" | "id" | "timeout";
+      const createIsWireFree: [Leaked<RamblaScheduleCreateOptions, WireField>] extends [never]
+        ? true
+        : false = true;
+      const updateIsWireFree: [Leaked<RamblaScheduleUpdateOptions, WireField>] extends [never]
+        ? true
+        : false = true;
+      // @ts-expect-error control: the check sees a key the options do have
+      const keyControl: [Leaked<RamblaScheduleCreateOptions, "prompt">] extends [never]
+        ? true
+        : false = true;
+
+      type NewAgent = Extract<RamblaScheduleTarget, { type: "new-agent" }>["config"];
+      type DroppedField = "model" | "providerOptions" | "featureValues" | "toolPolicy";
+      const configIsWireFree: [NonNullable<NewAgent[DroppedField]>] extends [never]
+        ? true
+        : false = true;
+      // @ts-expect-error control: a supported field holds a value
+      const fieldControl: [NonNullable<NewAgent["modeId"]>] extends [never] ? true : false = true;
+
+      const noSelf: [Extract<RamblaScheduleTarget, { type: "self" }>] extends [never]
+        ? true
+        : false = true;
+      // @ts-expect-error control: a supported target is found
+      const targetControl: [Extract<RamblaScheduleTarget, { type: "agent" }>] extends [never]
+        ? true
+        : false = true;
+
+      // Schedules stored by older clients can still hold a rolling interval.
+      const stored: RamblaScheduleCadence = { type: "every", everyMs: 60_000 };
+      const cron = { type: "cron", expression: "0 9 * * *" } as const;
+
+      declare const agentConfig: RamblaAgentConfig;
+      declare const portableConfig: Omit<RamblaAgentConfig, "toolPolicy" | "featureValues">;
+
+      async function automate(rambla: RamblaApi) {
+        const created: RamblaScheduleSummary = await rambla.schedules.create({
+          prompt: "Triage new issues",
+          cadence: cron,
+          target: {
+            type: "new-agent",
+            config: { provider: "codex/gpt-5.5", cwd: "/repo", options: { service_tier: "fast" } },
+          },
+          timeoutMs: 1_000,
+        });
+        await rambla.schedules.create({
+          prompt: "p",
+          cadence: cron,
+          target: { type: "new-agent", config: { ...portableConfig, cwd: "/repo" } },
+        });
+        await rambla.schedules.create({
+          prompt: "p",
+          cadence: cron,
+          // @ts-expect-error a schedule cannot apply a tool policy, so a whole agent config is refused
+          target: { type: "new-agent", config: { ...agentConfig, cwd: "/repo" } },
+        });
+        await rambla.schedules.create({
+          prompt: "p",
+          cadence: cron,
+          // @ts-expect-error the self target belongs to agent tools
+          target: { type: "self", agentId: "a" },
+        });
+        await rambla.schedules.create({
+          prompt: "p",
+          cadence: cron,
+          target: {
+            type: "new-agent",
+            // @ts-expect-error the model is part of provider
+            config: { provider: "codex/gpt-5.5", cwd: "/repo", model: "gpt-5.5" },
+          },
+        });
+        await rambla.schedules.create({
+          prompt: "p",
+          // @ts-expect-error new schedules take cron
+          cadence: { type: "every", everyMs: 60_000 },
+          target: { type: "agent", agentId: "a" },
+        });
+
+        const updated: RamblaSchedule = await rambla.schedules.update(created.id, {
+          cadence: cron,
+          newAgentConfig: { provider: "claude/opus", modeId: null },
+        });
+        // @ts-expect-error new cadences take cron
+        await rambla.schedules.update(updated.id, { cadence: stored });
+        await rambla.schedules.update(updated.id, {
+          // @ts-expect-error an update cannot change provider options
+          newAgentConfig: { options: { service_tier: "fast" } },
+        });
+
+        const listed: RamblaScheduleSummary[] = await rambla.schedules.list();
+        // @ts-expect-error summaries carry no run history
+        listed[0].runs;
+        const found: RamblaSchedule | null = await rambla.schedules.inspect(created.id);
+        const runs: RamblaScheduleRun[] = await rambla.schedules.logs(created.id);
+        const paused: RamblaScheduleSummary = await rambla.schedules.pause(created.id);
+        const resumed: RamblaScheduleSummary = await rambla.schedules.resume(created.id);
+        const ran: RamblaSchedule = await rambla.schedules.runOnce(created.id, { timeoutMs: 1 });
+        await rambla.schedules.delete(created.id);
+        return [found, runs, paused, resumed, ran];
+      }
+
+      export function contribute(server: PluginServerContext, context: PluginHandlerContext) {
+        return [automate(server.rambla), automate(context.rambla), automate(useRambla())];
+      }
+    `),
+    ).toEqual([]);
+  }, 30_000);
+});
+
+describe("plugin agent attention SDK boundary", () => {
+  it("types attention events for client and server plugins without notification or wire fields", () => {
+    expect(
+      typeErrors(`
+      import type {
+        RamblaAgentAttentionEvent,
+        RamblaAgentAttentionSubscription,
+        RamblaApi,
+      } from "@getrambla/client";
+      import { useRambla } from "@getrambla/plugin/client";
+      import type { PluginHandlerContext, PluginServerContext } from "@getrambla/plugin/server";
+
+      ${LEAKED_KEYS_HELPER}
+      type WireField = "shouldNotify" | "notification" | "subscriptionId" | "payload";
+      const eventIsWireFree: [Leaked<RamblaAgentAttentionEvent, WireField>] extends [never]
+        ? true
+        : false = true;
+      // @ts-expect-error control: only one variant has this key, and the check still sees it
+      const control: [Leaked<RamblaAgentAttentionEvent, "agentId">] extends [never]
+        ? true
+        : false = true;
+
+      async function watch(rambla: RamblaApi) {
+        const subscription: RamblaAgentAttentionSubscription = rambla.agents.subscribeAttention(
+          (event) => {
+            if (event.type === "error") return event.error.trim();
+            const reason: "finished" | "error" | "permission" = event.reason;
+            return [event.agentId, event.timestamp, reason];
+          },
+        );
+        await subscription.ready;
+        await subscription.release();
+        subscription();
+      }
+
+      export function contribute(server: PluginServerContext, context: PluginHandlerContext) {
+        return [watch(server.rambla), watch(context.rambla), watch(useRambla())];
+      }
+    `),
+    ).toEqual([]);
+  }, 30_000);
+});
+
+describe("plugin provider session import SDK boundary", () => {
+  it("types listing and import for client and server plugins without wire or legacy fields", () => {
+    expect(
+      typeErrors(`
+      import type {
+        RamblaAgentHandle,
+        RamblaAgentImportOptions,
+        RamblaApi,
+        RamblaRecentProviderSession,
+        RamblaRecentProviderSessionsOptions,
+        RamblaRecentProviderSessionsResult,
+      } from "@getrambla/client";
+      import { useRambla } from "@getrambla/plugin/client";
+      import type { PluginHandlerContext, PluginServerContext } from "@getrambla/plugin/server";
+
+      ${LEAKED_KEYS_HELPER}
+      type WireField = "type" | "payload" | "sessionId" | "provider";
+      type Public =
+        | RamblaAgentImportOptions
+        | RamblaRecentProviderSession
+        | RamblaRecentProviderSessionsOptions
+        | RamblaRecentProviderSessionsResult;
+      const typesAreWireFree: [Leaked<Public, WireField>] extends [never] ? true : false = true;
+      // @ts-expect-error control: only one member has this key, and the check still sees it
+      const control: [Leaked<Public, "entries">] extends [never] ? true : false = true;
+
+      const session = { providerId: "codex", providerHandleId: "thread", cwd: "/repo" };
+
+      async function bring(rambla: RamblaApi) {
+        const listed: RamblaRecentProviderSessionsResult =
+          await rambla.agents.listRecentProviderSessions({ providers: ["codex"], query: "login" });
+        const handle: RamblaAgentHandle = await rambla.agents.import(session);
+        await rambla.agents.import({ ...session, workspaceId: "wks" });
+        await rambla.agents.import({ ...session, newWorkspace: true });
+        // @ts-expect-error an import targets an existing workspace or a new one, not both
+        await rambla.agents.import({ ...session, workspaceId: "wks", newWorkspace: true });
+        // @ts-expect-error the host requires cwd
+        await rambla.agents.import({ providerId: "codex", providerHandleId: "thread" });
+        // @ts-expect-error the legacy session form is not exposed
+        await rambla.agents.import({ provider: "codex", sessionId: "thread", cwd: "/repo" });
+        return [listed.entries.map((entry) => entry.providerHandleId), handle.id];
+      }
+
+      export function contribute(server: PluginServerContext, context: PluginHandlerContext) {
+        return [bring(server.rambla), bring(context.rambla), bring(useRambla())];
       }
     `),
     ).toEqual([]);
