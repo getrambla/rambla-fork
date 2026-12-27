@@ -222,8 +222,11 @@ export {
   type DeviceKeyStore,
   type DictationStreamErrorOptions,
   type PerDaemonDeviceKeys,
+  type SetRelayConfigInput,
+  type SetRelayConfigResult,
   type StartDictationStreamOptions,
 } from "./daemon-client.js";
+export type { DaemonRelayStatus } from "@getrambla/protocol/messages";
 export type {
   AccessAccountAvatarGetResponse,
   AccessAccountAvatarSetResponse,
@@ -310,6 +313,7 @@ export type {
 import type { PluginTimelineItem } from "@getrambla/protocol/agent-types";
 import type {
   AgentBackgroundWorkItem,
+  AgentProviderSwitchTarget,
   AgentQueueItem,
   AgentQueueListResult,
   AgentQueuePromoteResult,
@@ -592,11 +596,16 @@ export interface RamblaAgentRefetchResult {
 export interface RamblaAgentTimelineRefetchOptions {
   direction?: FetchAgentTimelineDirection;
   cursor?: FetchAgentTimelineCursor;
+  /**
+   * Maximum projected entries to return, capped at the host's page budget (200 rows / 512 KiB).
+   * Omitted or `0` returns one default bounded page.
+   */
   limit?: number;
   projection?: FetchAgentTimelineProjection;
   /**
-   * Extends a `tail` or `before` page back to the start of the oldest turn it touches, so
-   * `{ direction: "tail", limit: 1, wholeTurns: true }` returns the latest turn.
+   * Extends `tail` and `before` pages back toward the start of the oldest turn reached while
+   * staying within the host's page budget. A large turn can span multiple pages; while `hasOlder`
+   * is true, follow `startCursor` with `before` requests or use `pages()`.
    */
   wholeTurns?: boolean;
   requestId?: string;
@@ -639,7 +648,24 @@ export interface RamblaAgentTimelinePromptsResult {
   readonly prompts: readonly RamblaAgentTimelinePrompt[];
 }
 
-export type RamblaAgentSendOptions = SendMessageOptions;
+/** The provider and settings a chat moves to. Settings you leave out use the provider default. */
+export interface RamblaAgentProviderSwitchTarget {
+  provider: RamblaAgentProvider;
+  /** Model ID. `null` or omitted uses the provider default. */
+  model?: string | null;
+  modeId?: string | null;
+  thinkingOptionId?: string | null;
+  /** Provider options for the new session. */
+  options?: Record<string, unknown>;
+}
+
+export interface RamblaAgentSendOptions extends Omit<SendMessageOptions, "providerSwitch"> {
+  /**
+   * Switches the chat to this provider when the message leaves the queue, then runs the message
+   * there. Requires `activeTurnBehavior: "queue"`. Set the mode with `modeId`, not `sessionMode`.
+   */
+  providerSwitch?: RamblaAgentProviderSwitchTarget;
+}
 
 export interface RamblaAgentRunOptions extends RamblaAgentSendOptions {
   timeoutMs?: number;
@@ -710,27 +736,18 @@ export interface RamblaAgentForkContextResult {
   readonly boundaryCursor: FetchAgentTimelineCursor | null;
 }
 
-export interface RamblaAgentSwitchProviderOptions extends RamblaRequestOptions {
-  provider: RamblaAgentProvider;
-  /** Model ID. `null` or omitted uses the provider default. */
-  model?: string | null;
-  modeId?: string | null;
-  thinkingOptionId?: string | null;
-  /** Provider options for the new session. */
-  options?: Record<string, unknown>;
-  /** The prompt the new provider receives. */
-  text: string;
-  messageId?: string;
-  images?: RamblaAgentSendOptions["images"];
-  attachments?: RamblaAgentSendOptions["attachments"];
-  /** Switch after the running turn ends instead of right away. */
-  activeTurnBehavior?: "queue";
+export interface RamblaAgentSwitchProviderOptions
+  extends RamblaAgentProviderSwitchTarget, RamblaRequestOptions {
+  /**
+   * What to do with a running turn. `"reject"` (the default) refuses the switch; `"interrupt"`
+   * stops the turn once the new provider is known to be available. A turn waiting for a
+   * permission answer always refuses the switch.
+   */
+  activeTurnBehavior?: "reject" | "interrupt";
 }
 
 export interface RamblaAgentSwitchProviderResult {
-  /** `"queued"` means the switch has not happened yet. */
-  readonly deliveryStatus: "switched" | "queued";
-  readonly agent?: RamblaAgent;
+  readonly agent: RamblaAgent;
 }
 
 export interface RamblaAgentCommandsOptions {
@@ -962,8 +979,9 @@ export interface RamblaAgentHandle {
   /** Packages the agent's history as an attachment for a new agent. */
   buildForkContext(options?: RamblaAgentForkContextOptions): Promise<RamblaAgentForkContextResult>;
   /**
-   * Moves the chat to another provider and sends it `text`. Throws `AgentProviderSwitchError`
-   * when the host rejects the switch.
+   * Moves the chat to another provider without sending a prompt. The next prompt you send runs
+   * there and carries the earlier conversation. Throws `AgentProviderSwitchError` when the host
+   * rejects the switch.
    */
   switchProvider(
     options: RamblaAgentSwitchProviderOptions,
@@ -1192,6 +1210,23 @@ export interface RamblaClient extends RamblaApi {
   close(): Promise<void>;
   ensureConnected(): void;
   getConnectionState(): ConnectionState;
+}
+
+function toProviderSwitchTarget({
+  options,
+  ...target
+}: RamblaAgentProviderSwitchTarget): AgentProviderSwitchTarget {
+  return { ...target, ...(options !== undefined ? { providerOptions: options } : {}) };
+}
+
+function toSendMessageOptions({
+  providerSwitch,
+  ...options
+}: RamblaAgentSendOptions = {}): SendMessageOptions {
+  return {
+    ...options,
+    ...(providerSwitch ? { providerSwitch: toProviderSwitchTarget(providerSwitch) } : {}),
+  };
 }
 
 export function createRamblaClient(config: RamblaClientConfig): RamblaClient {
@@ -2004,7 +2039,7 @@ function createAgentHandleFactory(
         return result;
       },
       send: async (text, options) => {
-        await daemonClient.sendAgentMessage(id, text, options);
+        await daemonClient.sendAgentMessage(id, text, toSendMessageOptions(options));
       },
       setOptions: async (patch) => {
         await daemonClient.setAgentOptions(id, patch);
@@ -2079,15 +2114,15 @@ function createAgentHandleFactory(
           boundaryCursor: result.boundaryCursor ?? null,
         };
       },
-      switchProvider: async ({ options: providerOptions, requestId, timeoutMs, ...input }) => {
+      switchProvider: async ({ activeTurnBehavior, requestId, timeoutMs, ...target }) => {
         try {
-          const result = await daemonClient.switchAgentProvider(
+          const switched = await daemonClient.switchAgentProvider(
             id,
-            { ...input, providerOptions },
+            { ...toProviderSwitchTarget(target), activeTurnBehavior },
             toRequestOptions({ requestId, timeoutMs }),
           );
-          if (result.agent) current = result.agent;
-          return { ...result, deliveryStatus: result.deliveryStatus ?? "switched" };
+          current = switched.agent;
+          return switched;
         } catch (error) {
           if (error instanceof AgentProviderSwitchError && error.agent) current = error.agent;
           throw error;
@@ -2095,7 +2130,7 @@ function createAgentHandleFactory(
       },
       run: async (text, options) => {
         const { timeoutMs, ...sendOptions } = options ?? {};
-        await daemonClient.sendAgentMessage(id, text, sendOptions);
+        await daemonClient.sendAgentMessage(id, text, toSendMessageOptions(sendOptions));
         const result = await daemonClient.waitForFinish(
           id,
           timeoutMs ?? DEFAULT_WAIT_FOR_FINISH_MS,

@@ -48,7 +48,7 @@ test("a new user in the browser installs Rambla and connects", async ({ page, co
       "Install the app on your computer",
       "Open Settings",
       "Select your host",
-      "Choose Pair a device",
+      "Choose Connect a device",
     ]);
     await expectConnectButtons(page, BROWSER_CONNECTIONS);
     expect(await followExternalLink(page, "Download")).toBe("https://rambla.sh/download");

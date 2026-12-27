@@ -622,5 +622,5 @@ export async function expectOldestPluginReplacementReadable(page: Page): Promise
       .getByText("First replacement 0", { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Message agent..." }).first()).toBeVisible();
-  await expect(page.getByText("Rambla ran into a problem.", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Rambla crashed", { exact: true })).toHaveCount(0);
 }

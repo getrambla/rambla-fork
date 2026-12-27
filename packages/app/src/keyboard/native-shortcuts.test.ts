@@ -52,7 +52,11 @@ describe("shared keyboard source pipeline", () => {
     pipeline.keyDown(nativeKeyboardInput(keyboardEvent("k", "KeyK", isMac), "message-input"));
     expect(ranIds()).toEqual(isMac ? [] : ["rambla/command-center.toggle"]);
     pipeline.keyDown(nativeKeyboardInput(keyboardEvent("j", "KeyJ", isMac), "message-input"));
-    expect(ranIds()).toEqual(["rambla/command-center.toggle"]);
+    expect(ranIds()).toEqual(
+      isMac
+        ? ["rambla/command-center.toggle"]
+        : ["rambla/command-center.toggle", "rambla/workspace.terminal.new"],
+    );
     pipeline.dispose();
   });
 });

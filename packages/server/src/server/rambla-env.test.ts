@@ -8,6 +8,7 @@ import {
   mergeProcessEnv,
   resolveRamblaNodeEnv,
   stripAppImageRuntimeEnv,
+  stripAgentIdentityEnv,
 } from "./rambla-env.js";
 import { stripAppImageRuntimeEnv as stripFromProcess } from "../utils/spawn.js";
 
@@ -371,5 +372,36 @@ describe("stripAppImageRuntimeEnv", () => {
     expect("APPDIR" in rootEnv).toBe(false);
     expect("ARGV0" in rootEnv).toBe(false);
     expect(rootEnv.PATH).toBe("/usr/local/bin:/usr/bin");
+  });
+});
+
+describe("stripAgentIdentityEnv", () => {
+  test("removes per-agent Rambla identity variables without mutating the input", () => {
+    const input = {
+      HOME: "/home/alice",
+      RAMBLA_AGENT_ID: "agent-1",
+      RAMBLA_AGENT_CWD: "/repo",
+      RAMBLA_WORKSPACE_ID: "ws-1",
+      RAMBLA_CUSTOM: "keep",
+    };
+    expect(stripAgentIdentityEnv(input, { platform: "linux" })).toEqual({
+      HOME: "/home/alice",
+      RAMBLA_CUSTOM: "keep",
+    });
+    expect(input.RAMBLA_AGENT_ID).toBe("agent-1");
+  });
+
+  test("matches identity variables case-insensitively on Windows", () => {
+    expect(
+      stripAgentIdentityEnv(
+        {
+          HOME: "C:\\Users\\alice",
+          rambla_agent_id: "agent-1",
+          Rambla_Agent_Cwd: "C:\\repo",
+          RAMBLA_WORKSPACE_ID: "ws-1",
+        },
+        { platform: "win32" },
+      ),
+    ).toEqual({ HOME: "C:\\Users\\alice" });
   });
 });
