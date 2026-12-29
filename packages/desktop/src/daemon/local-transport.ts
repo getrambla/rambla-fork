@@ -1,7 +1,8 @@
 import { validatePort, validateSshHost } from "@getrambla/protocol/ssh-transport";
-import { readDaemonInstance, resolveRamblaHome } from "@getrambla/server/daemon-files";
+import { readDaemonInstance } from "@getrambla/server/daemon-files";
 import { connect } from "node:net";
 import type { WebContents } from "electron";
+import { getRamblaHome } from "../rambla-home.js";
 import { onWebContentsDocumentEnd } from "../window/document-lifetime.js";
 import { WebSocket, type RawData } from "ws";
 import {
@@ -179,7 +180,7 @@ export async function resolveLocalTransportSocketPath(
   readCurrentInstance: () => Promise<{
     serverId?: string | null;
     ownerEndpoint?: string;
-  } | null> = () => readDaemonInstance(resolveRamblaHome(process.env)),
+  } | null> = async () => readDaemonInstance(await getRamblaHome()),
 ): Promise<string> {
   if (
     target.transportType !== "pipe" ||
