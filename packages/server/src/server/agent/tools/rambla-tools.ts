@@ -43,12 +43,7 @@ import {
 } from "@getrambla/protocol/messages";
 import type { DaemonConfigStore } from "../../daemon-config-store.js";
 import { normalizeDaemonToolGroups, type ResolvedDaemonToolsConfig } from "../../tools-config.js";
-import {
-  BUILTIN_TOOL_METADATA,
-  isBuiltInToolGroup,
-  isToolAllowedInScope,
-  type BuiltInToolName,
-} from "./tool-metadata.js";
+import { BUILTIN_TOOL_METADATA, type BuiltInToolName } from "./tool-metadata.js";
 import { featuresFromControls } from "@getrambla/protocol/option-controls";
 import {
   AgentFeatureSchema,
@@ -160,7 +155,7 @@ import {
   type RamblaToolResult,
 } from "./types.js";
 import type { ProviderRamblaToolsPolicy } from "@getrambla/protocol/provider-config";
-import { isRamblaToolEnabled } from "../rambla-tool-policy.js";
+import { offersBuiltinTool } from "../rambla-tool-policy.js";
 import { createAgentCallerPolicy } from "../agent-caller-policy.js";
 
 export interface RamblaToolHostDependencies {
@@ -943,20 +938,10 @@ function createToolCatalog(
   ) => {
     builtinNames.add(name);
     const metadata = BUILTIN_TOOL_METADATA[name];
-    if (!isToolAllowedInScope(metadata.scope, scope)) {
-      return;
-    }
-    // Voice mode delivers `speak` on its own, whether or not agent tools are enabled.
-    if (scope === "agent" && !toolsConfig.enabled && metadata.group !== "voice") {
-      return;
-    }
-    if (isBuiltInToolGroup(metadata.group) && !toolsConfig.groups[metadata.group]) {
+    if (!offersBuiltinTool(name, { scope, toolsConfig, policy: options.ramblaToolPolicy })) {
       return;
     }
     if (options.allowedPermissions && !options.allowedPermissions.has(metadata.permission)) {
-      return;
-    }
-    if (!isRamblaToolEnabled(options.ramblaToolPolicy, name)) {
       return;
     }
     const operation = hostTools.get(name as Parameters<typeof hostTools.get>[0]);

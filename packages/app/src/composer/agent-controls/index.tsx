@@ -1987,7 +1987,7 @@ function CompactAgentControlsToolbar({
   const disabled = !triggerData.client;
   const effortKeys = useShortcutKeys(
     triggerData.thinkingOptions.length > 1 && !disabled
-      ? "rambla/message-input.effort-cycle"
+      ? "rambla.message-input.effort-cycle"
       : null,
   );
   const presentation = useMemo(() => resolveComposerControlPresentation(density), [density]);

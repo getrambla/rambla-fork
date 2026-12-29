@@ -109,8 +109,8 @@ export function SidebarFooterOverflowMenu({
     onBeforePluginNavigate?.();
   }, [onBeforePluginNavigate]);
   const openUsage = useOpenSidebarUsage();
-  const newAgentKeys = useShortcutKeys("rambla/project.open");
-  const settingsKeys = useShortcutKeys("rambla/settings.toggle");
+  const newAgentKeys = useShortcutKeys("rambla.project.open");
+  const settingsKeys = useShortcutKeys("rambla.settings.toggle");
   const helpLabel = t("sidebar.help.trigger");
   const addProjectTrailing = useMemo(
     () => (newAgentKeys ? <Shortcut chord={newAgentKeys} /> : null),

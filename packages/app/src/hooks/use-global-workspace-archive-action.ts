@@ -63,7 +63,7 @@ export function useGlobalWorkspaceArchiveAction() {
     [getRouteLocation],
   );
 
-  useActionHandler("rambla/workspace.archive", handle, {
+  useActionHandler("rambla.workspace.archive", handle, {
     enabled: isEnabled,
   });
 }

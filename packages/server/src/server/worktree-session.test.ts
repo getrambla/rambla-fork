@@ -245,7 +245,6 @@ function createTerminalManagerStub(options?: {
           return terminal;
         },
       ),
-      validateTerminalActivityToken: vi.fn(() => "unknown"),
       getTerminals: vi.fn(async () => []),
       getTerminal: vi.fn(() => undefined),
       killTerminal: vi.fn(),

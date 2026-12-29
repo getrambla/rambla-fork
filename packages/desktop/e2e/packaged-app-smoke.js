@@ -137,7 +137,7 @@ function shellQuoteCliArg(value) {
 function getTerminalHookSmokeCommand(marker) {
   if (process.platform === "win32") {
     const script = [
-      "& $env:RAMBLA_HOOK_CLI hooks codex Stop",
+      "rambla hooks codex Stop",
       "if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
       `Write-Output '${marker}'`,
     ].join("; ");
@@ -145,7 +145,7 @@ function getTerminalHookSmokeCommand(marker) {
     return `powershell.exe -NoProfile -NonInteractive -EncodedCommand ${encodedScript}`;
   }
 
-  return `"$RAMBLA_HOOK_CLI" hooks codex Stop && echo ${marker}`;
+  return `rambla hooks codex Stop && echo ${marker}`;
 }
 
 function getShellCommand(script) {

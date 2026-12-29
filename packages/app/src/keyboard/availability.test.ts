@@ -62,7 +62,7 @@ describe("hardware keyboard availability", () => {
       ),
     );
     expect(presence.getSnapshot()).toBe(false);
-    expect(core.ranIds()).toEqual(["rambla/command-center.toggle"]);
+    expect(core.ranIds()).toEqual(["rambla.command-center.toggle"]);
     pipeline.dispose();
   });
 

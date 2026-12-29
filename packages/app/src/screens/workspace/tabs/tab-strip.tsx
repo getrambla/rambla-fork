@@ -180,9 +180,9 @@ function WorkspacePaneToolbarActions({
   onTogglePaneMaximized?: () => void;
 }) {
   const { t } = useTranslation();
-  const splitRightKeys = useShortcutKeys("rambla/workspace.pane.split.right");
-  const splitDownKeys = useShortcutKeys("rambla/workspace.pane.split.down");
-  const maximizeKeys = useShortcutKeys("rambla/workspace.pane.maximize.toggle");
+  const splitRightKeys = useShortcutKeys("rambla.workspace.pane.split.right");
+  const splitDownKeys = useShortcutKeys("rambla.workspace.pane.split.down");
+  const maximizeKeys = useShortcutKeys("rambla.workspace.pane.maximize.toggle");
   const splitActionsVisible = showSplitActions && Boolean(onSplitRight && onSplitDown);
   const splitRightLeading = useMemo(
     () => <ThemedColumns2 size={TAB_RAIL_GLYPH_SIZE} uniProps={extraMutedColorMapping} />,
@@ -278,7 +278,7 @@ function WorkspaceExitFocusModeButton({
   onPress: () => void;
 }) {
   const { t } = useTranslation();
-  const focusModeKeys = useShortcutKeys("rambla/workspace.focus.toggle");
+  const focusModeKeys = useShortcutKeys("rambla.workspace.focus.toggle");
   if (!visible) {
     return null;
   }
@@ -793,7 +793,7 @@ export function TabStrip({
 }: TabStripProps) {
   const isCompact = useIsCompactFormFactor();
   const panelActive = useRetainedPanelActive();
-  const newTabKeys = useShortcutKeys("rambla/workspace.tab.menu.open");
+  const newTabKeys = useShortcutKeys("rambla.workspace.tab.menu.open");
   const tabDrag = useWorkspaceTabDrag();
 
   const layoutMetrics = useMemo(

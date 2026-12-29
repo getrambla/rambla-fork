@@ -51,7 +51,7 @@ const ComposerKeyboardScopeContext = createContext<ComposerKeyboardScopeContextV
 let lastFocusedComposer: object | null = null;
 
 /**
- * Every active composer activates its own `rambla/composer` scope, and the
+ * Every active composer activates its own `rambla.composer` scope, and the
  * composer's handlers below it belong to that activation.
  *
  * Several composers can be active at once, such as the main pane's and an
@@ -90,7 +90,7 @@ export function ComposerKeyboardScopeProvider({
     }),
     [isPaneFocused, isActiveComposer, isCommandCenterTarget, takesKeys],
   );
-  const actionScope = useActionScope("rambla/composer", { active: isActiveComposer });
+  const actionScope = useActionScope("rambla.composer", { active: isActiveComposer });
   return (
     <ComposerKeyboardScopeContext.Provider value={value}>
       <ActionScope activation={actionScope}>{children}</ActionScope>

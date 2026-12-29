@@ -14,7 +14,7 @@ import {
 import { loadConfig } from "../config.js";
 import type { AgentClient, AgentProvider } from "../agent/agent-sdk-types.js";
 import { createTestAgentClients } from "./fake-agent-client.js";
-import type { PushNotifications, PushNotificationSender } from "../push/index.js";
+import type { PushNotifications } from "../push/index.js";
 import type { AgentProfile } from "@getrambla/protocol/messages";
 import type { TailscaleNetwork } from "../listeners.js";
 
@@ -57,7 +57,6 @@ interface TestRamblaDaemonOptions {
   voiceLlmModel?: string | null;
   dictationFinalTimeoutMs?: number;
   auth?: RamblaDaemonConfig["auth"];
-  pushNotificationSender?: PushNotificationSender;
   pushNotifications?: PushNotifications;
   webUi?: RamblaDaemonConfig["webUi"];
   trustedProxies?: RamblaDaemonConfig["trustedProxies"];
@@ -271,7 +270,6 @@ async function prepareTestDaemonConfig(
     relayRequireProtectedSecurity: options.relayRequireProtectedSecurity,
     appBaseUrl: "https://app.rambla.sh",
     auth: options.auth,
-    pushNotificationSender: options.pushNotificationSender,
     pushNotifications: options.pushNotifications,
     webUi: options.webUi,
     trustedProxies: options.trustedProxies,

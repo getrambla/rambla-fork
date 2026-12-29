@@ -2315,7 +2315,7 @@ function EmbeddedAgentComposer({
   // owning embed's handler still wins and this takes over only when none does.
   const { editingSession } = props;
   useActionHandler(
-    "rambla/message-input.focus",
+    "rambla.message-input.focus",
     () => {
       surface.claimFocus();
       editingSession.focus();

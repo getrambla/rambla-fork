@@ -17,7 +17,7 @@ const DESKTOP: KeyboardShortcutContext = {
   commandCenterOpen: false,
 };
 
-const COMPOSER_ACTIONS = ["rambla/agent.interrupt", "rambla/message-input.focus"];
+const COMPOSER_ACTIONS = ["rambla.agent.interrupt", "rambla.message-input.focus"];
 
 interface ComposerProps {
   name: string;
@@ -54,7 +54,7 @@ function Composer(props: ComposerProps) {
  */
 function Settings({ ran, coversWorkspace }: { ran: string[]; coversWorkspace: boolean }) {
   useActionHandler(
-    "rambla/agent.interrupt",
+    "rambla.agent.interrupt",
     () => {
       ran.push("settings closed");
     },
@@ -116,8 +116,8 @@ describe("composer keyboard actions", () => {
     press("l", { ctrlKey: true });
 
     expect(ran).toEqual([
-      "main pane rambla/agent.interrupt",
-      "main pane rambla/message-input.focus",
+      "main pane rambla.agent.interrupt",
+      "main pane rambla.message-input.focus",
     ]);
   });
 
@@ -138,7 +138,7 @@ describe("composer keyboard actions", () => {
 
     press("Escape");
 
-    expect(ran).toEqual(["explorer dock rambla/agent.interrupt"]);
+    expect(ran).toEqual(["explorer dock rambla.agent.interrupt"]);
   });
 
   it("stay with the last-focused composer after its input blurs", () => {
@@ -160,7 +160,7 @@ describe("composer keyboard actions", () => {
 
     press("Escape");
 
-    expect(ran).toEqual(["main pane rambla/agent.interrupt"]);
+    expect(ran).toEqual(["main pane rambla.agent.interrupt"]);
   });
 
   it("go to the innermost composer once the last-focused composer deactivates", () => {
@@ -180,7 +180,7 @@ describe("composer keyboard actions", () => {
 
     press("Escape");
 
-    expect(ran).toEqual(["explorer dock rambla/agent.interrupt"]);
+    expect(ran).toEqual(["explorer dock rambla.agent.interrupt"]);
   });
 
   it("go to the innermost composer while no composer input has had focus", () => {
@@ -194,7 +194,7 @@ describe("composer keyboard actions", () => {
 
     press("Escape");
 
-    expect(ran).toEqual(["new workspace draft rambla/agent.interrupt"]);
+    expect(ran).toEqual(["new workspace draft rambla.agent.interrupt"]);
   });
 
   it("ignore an inactive composer's focused input", () => {
@@ -208,7 +208,7 @@ describe("composer keyboard actions", () => {
 
     press("Escape");
 
-    expect(ran).toEqual(["main pane rambla/agent.interrupt"]);
+    expect(ran).toEqual(["main pane rambla.agent.interrupt"]);
   });
 });
 
@@ -240,6 +240,6 @@ describe("Escape on Settings over a running agent", () => {
 
     press("Escape");
 
-    expect(ran).toEqual(["running agent rambla/agent.interrupt"]);
+    expect(ran).toEqual(["running agent rambla.agent.interrupt"]);
   });
 });

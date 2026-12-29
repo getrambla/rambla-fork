@@ -105,7 +105,7 @@ export const OutlineListPopover = memo(function OutlineListPopover({
   );
 
   const overlayHandle = useOverlayRegistration({
-    name: "rambla/chat-outline-list",
+    name: "rambla.chat-outline-list",
     keys: ["Escape"],
     active: true,
     layer: floatingLayer,

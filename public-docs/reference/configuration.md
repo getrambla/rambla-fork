@@ -44,8 +44,8 @@ Stored at `$RAMBLA_HOME/config.json` (`~/.rambla/config.json` by default). The d
 | `daemon.git.maxProcessesPerSecond`         | `number`             | `64`                                         | Positive integer limit on Git processes started per second.                                                                                                    |
 | `daemon.git.maxProcessConcurrency`         | `number`             | `8`                                          | Positive integer limit on concurrent Git processes.                                                                                                            |
 | `daemon.autoArchiveAfterMerge`             | `boolean`            | `false`                                      | Automatically archive safe worktree workspaces after their branch is merged.                                                                                   |
-| `daemon.enableTerminalAgentHooks`          | `boolean`            | `false`                                      | Install and report terminal agent activity hooks for supported providers.                                                                                      |
 | `daemon.appendSystemPrompt`                | `string`             | `""`                                         | Extra text appended to the system prompt of launched agents.                                                                                                   |
+| `daemon.defaultSystemPrompt`               | `boolean`            | `false`                                      | Append Rambla's built-in prompt, which tells interactive agents they run in Rambla and which tools are on.                                                     |
 | `daemon.terminalProfiles`                  | `TerminalProfile[]`  | Built-in defaults                            | Named terminal launch commands. Each item accepts `{ id, name, command, args?, icon? }`. An explicit `[]` removes built-in defaults.                           |
 | `daemon.agentProfiles`                     | `AgentProfile[]`     | —                                            | Named agent launch bundles. Each item accepts `{ id, name, provider, icon?, color?, model?, modeId?, thinkingOptionId?, options?, systemPrompt?, notes? }`.    |
 | `daemon.cors.allowedOrigins`               | `string[]`           | `["https://app.rambla.sh"]`                  | Allowed CORS origins for browser requests.                                                                                                                     |
@@ -129,8 +129,8 @@ Running `rambla reload` (or `rambla daemon config set`) validates the entire `co
 - `daemon.usage.enabled`
 - `daemon.git.maxProcessesPerSecond` and `daemon.git.maxProcessConcurrency`
 - `daemon.autoArchiveAfterMerge`
-- `daemon.enableTerminalAgentHooks`
 - `daemon.appendSystemPrompt`
+- `daemon.defaultSystemPrompt`
 - `daemon.hostnames`, `daemon.cors.allowedOrigins`, and `daemon.trustedProxies`
 - `daemon.agentProfiles` and `daemon.terminalProfiles`
 - `agents.providers`
@@ -274,11 +274,8 @@ Active under foreground `rambla daemon run`, Docker, and direct supervisor launc
 
 Set automatically by the daemon in launched agent processes and workspace terminals.
 
-| Variable                       | Set in                                       | Description                                                                                                                                                         |
-| ------------------------------ | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RAMBLA_AGENT_ID`              | Agent processes                              | ID of the running agent session. Used by CLI commands such as `rambla run`, `rambla send`, `rambla schedule`, and `rambla heartbeat` to identify the calling agent. |
-| `RAMBLA_WORKSPACE_ID`          | Agent processes, terminals, and `portScript` | ID of the workspace owning the agent or terminal.                                                                                                                   |
-| `RAMBLA_TERMINAL_ID`           | Workspace terminals                          | ID of the workspace terminal session. Used by terminal activity hooks and process cleanup.                                                                          |
-| `RAMBLA_ACTIVITY_TOKEN`        | Workspace terminals                          | Per-terminal token authenticating terminal activity hook callbacks to the daemon.                                                                                   |
-| `RAMBLA_TERMINAL_ACTIVITY_URL` | Workspace terminals                          | Local daemon endpoint receiving terminal activity hook events.                                                                                                      |
-| `RAMBLA_HOOK_CLI`              | Workspace terminals                          | Resolved path to the `rambla` CLI binary invoked by installed terminal agent hooks.                                                                                 |
+| Variable              | Set in                                       | Description                                                                                                                                                         |
+| --------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RAMBLA_AGENT_ID`     | Agent processes                              | ID of the running agent session. Used by CLI commands such as `rambla run`, `rambla send`, `rambla schedule`, and `rambla heartbeat` to identify the calling agent. |
+| `RAMBLA_WORKSPACE_ID` | Agent processes, terminals, and `portScript` | ID of the workspace owning the agent or terminal.                                                                                                                   |
+| `RAMBLA_TERMINAL_ID`  | Workspace terminals                          | ID of the workspace terminal session. Used by process cleanup.                                                                                                      |

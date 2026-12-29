@@ -531,7 +531,7 @@ export function SortableList<T, K extends keyof DragPayloadMap = keyof DragPaylo
     return true;
   }, [controller]);
   useDragEscapeOverlay({
-    name: "rambla/dnd-keyboard-reorder",
+    name: "rambla.dnd-keyboard-reorder",
     active: isKeyboardLifting,
     onEscape: cancelKeyboardLiftOnEscape,
   });

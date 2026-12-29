@@ -533,7 +533,7 @@ export function MenuOverlay({
     [onClose],
   );
   const overlayHandle = useOverlayRegistration({
-    name: "rambla/menu",
+    name: "rambla.menu",
     keys: ["Escape"],
     active: visible,
     layer: floatingLayer,

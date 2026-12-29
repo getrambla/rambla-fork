@@ -77,8 +77,8 @@ export function builtinSidebarNavIcon(id: BuiltinSidebarItemId): IconName {
  * two never disagree about which shortcut belongs to which item.
  */
 const BUILTIN_SHORTCUT_ACTIONS: Record<BuiltinSidebarItemId, string | null> = {
-  "new-workspace": "rambla/workspace.new",
-  search: "rambla/command-center.toggle",
+  "new-workspace": "rambla.workspace.new",
+  search: "rambla.command-center.toggle",
   schedules: null,
   usage: null,
 };

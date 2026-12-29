@@ -57,7 +57,7 @@ export function useGlobalWorkspacePinAction() {
     [getRouteLocation],
   );
 
-  useActionHandler("rambla/workspace.pin", handle, {
+  useActionHandler("rambla.workspace.pin", handle, {
     enabled: isEnabled,
   });
 }

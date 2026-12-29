@@ -466,7 +466,7 @@ function MenuSheetSurface({
     (content) => (
       <MenuContextProvider value={menu}>
         <MenuSurfaceContext.Provider value={surfaceValue}>
-          <ActionCover name="rambla/menu">{content}</ActionCover>
+          <ActionCover name="rambla.menu">{content}</ActionCover>
         </MenuSurfaceContext.Provider>
       </MenuContextProvider>
     ),

@@ -137,7 +137,6 @@ export interface CreateTerminalOptions {
   defaultColors?: TerminalDefaultColors;
   shell?: string;
   env?: Record<string, string>;
-  activityEnv?: Record<string, string>;
   rows?: number;
   cols?: number;
   name?: string;
@@ -170,8 +169,8 @@ function resolveInitialTitleMode(presetTitle: string | undefined): "auto" | "man
   return presetTitle?.trim() ? "manual" : "auto";
 }
 
-// Claude runs no `Stop` hook when the user interrupts a turn, so a standalone Ctrl-C or Escape
-// clears a working state. The exact match leaves out escape sequences and pasted text.
+// A standalone Ctrl-C or Escape clears a working state when the agent emits no completion status
+// on interrupt. The exact match leaves out escape sequences and pasted text.
 function isTerminalActivityInterruptInput(data: string): boolean {
   return data === "\x03" || data === "\x1b";
 }
@@ -183,7 +182,6 @@ interface BuildTerminalEnvironmentInput {
   baseEnv?: Record<string, string>;
   zshShellIntegrationDir?: string;
   ramblaCliBinDir?: string | null;
-  ramblaHookCliPath?: string | null;
 }
 
 interface EnsureNodePtySpawnHelperExecutableOptions {
@@ -381,40 +379,20 @@ export function buildTerminalEnvironment(
     input.env,
     terminalOverrides,
   );
-  const envWithAgentHooks = prependRamblaCliToPath(
+  const envWithRamblaCli = prependRamblaCliToPath(
     baseEnv,
     input.ramblaCliBinDir === undefined ? resolveRamblaCliBinDir() : input.ramblaCliBinDir,
   );
-  const envWithHookCli = injectRamblaHookCli(
-    envWithAgentHooks,
-    input.ramblaHookCliPath === undefined
-      ? resolveRamblaCliExecutablePath()
-      : input.ramblaHookCliPath,
-  );
 
   if (basename(input.shell) !== "zsh") {
-    return envWithHookCli;
+    return envWithRamblaCli;
   }
 
-  const originalZdotdir = envWithHookCli.ZDOTDIR ?? "";
+  const originalZdotdir = envWithRamblaCli.ZDOTDIR ?? "";
   return {
-    ...envWithHookCli,
+    ...envWithRamblaCli,
     RAMBLA_ZSH_ZDOTDIR: originalZdotdir,
     ZDOTDIR: prepareZshShellIntegrationRuntimeDir(input.zshShellIntegrationDir),
-  };
-}
-
-function injectRamblaHookCli(
-  env: Record<string, string>,
-  cliPath: string | null,
-): Record<string, string> {
-  if (!cliPath) {
-    return env;
-  }
-
-  return {
-    ...env,
-    RAMBLA_HOOK_CLI: resolvePath(resolveExternalProcessPath(cliPath)),
   };
 }
 
@@ -422,15 +400,11 @@ function injectRamblaHookCli(
 // daemon controlling a detached worker does), this process's otherwise.
 function resolveTerminalEnvironmentSource(
   input: Pick<CreateTerminalOptions, "baseEnv" | "ramblaCliPath">,
-): Pick<BuildTerminalEnvironmentInput, "baseEnv" | "ramblaCliBinDir" | "ramblaHookCliPath"> {
-  const source: Pick<
-    BuildTerminalEnvironmentInput,
-    "baseEnv" | "ramblaCliBinDir" | "ramblaHookCliPath"
-  > = {};
+): Pick<BuildTerminalEnvironmentInput, "baseEnv" | "ramblaCliBinDir"> {
+  const source: Pick<BuildTerminalEnvironmentInput, "baseEnv" | "ramblaCliBinDir"> = {};
   if (input.baseEnv) source.baseEnv = input.baseEnv;
   if (input.ramblaCliPath !== undefined) {
     source.ramblaCliBinDir = input.ramblaCliPath ? dirname(input.ramblaCliPath) : null;
-    source.ramblaHookCliPath = input.ramblaCliPath;
   }
   return source;
 }
@@ -669,7 +643,6 @@ export async function createTerminal(
     defaultColors,
     shell,
     env = {},
-    activityEnv = {},
     rows = 24,
     cols = 80,
     name = "Terminal",
@@ -719,7 +692,7 @@ export async function createTerminal(
     shell: spawnCommand,
     env: {
       ...env,
-      ...activityEnv,
+      RAMBLA_TERMINAL_ID: id,
       RAMBLA_WORKSPACE_ID: workspaceId,
     },
     ...(defaultColors ? { defaultColors } : {}),
@@ -737,7 +710,16 @@ export async function createTerminal(
     callbacks: {
       onWritePty: (data) => ptyProcess.write(data),
       onTitleChange: handleTerminalTitleChange,
-      onCommandFinished: emitCommandFinished,
+      onCommandFinished: (info) => {
+        activityTracker.clear();
+        emitCommandFinished(info);
+      },
+      onPromptStart: () => {
+        activityTracker.clear();
+      },
+      onProgramStatus: (status) => {
+        activityTracker.applyProgramStatus(status);
+      },
     },
   });
 

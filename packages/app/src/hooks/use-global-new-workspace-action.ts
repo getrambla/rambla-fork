@@ -24,5 +24,5 @@ export function useGlobalNewWorkspaceAction() {
     );
   }, [getRouteLocation, hosts.length]);
 
-  useActionHandler("rambla/workspace.new", handle, { enabled: hosts.length > 0 });
+  useActionHandler("rambla.workspace.new", handle, { enabled: hosts.length > 0 });
 }

@@ -1,3 +1,4 @@
+import { GIT_COMMANDS } from "@/git/commands";
 import { visibleBindingsFor, type DisplayPlatform, type EffectiveKeybinding } from "@/keyboard";
 import type { ShortcutKey } from "@/utils/format-shortcut";
 import { chordStringToShortcutKeys } from "@/keyboard/shortcut-string";
@@ -25,138 +26,143 @@ const SHORTCUT_SECTIONS: readonly ShortcutSectionDefinition[] = [
     titleKey: "settings.shortcuts.sections.general",
     rows: [
       {
-        actionId: "rambla/command-center.toggle",
+        actionId: "rambla.command-center.toggle",
         labelKey: "settings.shortcuts.help.toggleCommandCenter",
       },
-      { actionId: "rambla/command-center.files", labelKey: "settings.shortcuts.help.searchFiles" },
+      { actionId: "rambla.command-center.files", labelKey: "settings.shortcuts.help.searchFiles" },
       {
-        actionId: "rambla/command-center.archived",
+        actionId: "rambla.command-center.archived",
         labelKey: "settings.shortcuts.help.showArchived",
       },
       {
-        actionId: "rambla/shortcuts-dialog.toggle",
+        actionId: "rambla.shortcuts-dialog.toggle",
         labelKey: "settings.shortcuts.help.showKeyboardShortcuts",
         noteKey: "settings.shortcuts.helpNotes.showKeyboardShortcuts",
       },
-      { actionId: "rambla/settings.toggle", labelKey: "settings.shortcuts.help.toggleSettings" },
-      { actionId: "rambla/theme.cycle", labelKey: "settings.shortcuts.help.cycleTheme" },
+      { actionId: "rambla.settings.toggle", labelKey: "settings.shortcuts.help.toggleSettings" },
+      { actionId: "rambla.theme.cycle", labelKey: "settings.shortcuts.help.cycleTheme" },
     ],
   },
   {
     id: "workspaces",
     titleKey: "settings.shortcuts.sections.workspaces",
     rows: [
-      { actionId: "rambla/project.open", labelKey: "settings.shortcuts.help.openProject" },
-      { actionId: "rambla/workspace.new", labelKey: "settings.shortcuts.help.newWorkspace" },
+      { actionId: "rambla.project.open", labelKey: "settings.shortcuts.help.openProject" },
+      { actionId: "rambla.workspace.new", labelKey: "settings.shortcuts.help.newWorkspace" },
       {
-        actionId: "rambla/workspace.switcher.next",
+        actionId: "rambla.workspace.switcher.next",
         labelKey: "settings.shortcuts.help.switchRecentWorkspace",
       },
       {
-        actionId: "rambla/workspace.switcher.previous",
+        actionId: "rambla.workspace.switcher.previous",
         labelKey: "settings.shortcuts.help.switchRecentWorkspaceReverse",
       },
       {
-        actionId: "rambla/workspace.navigate.index",
+        actionId: "rambla.workspace.navigate.index",
         labelKey: "settings.shortcuts.help.jumpToWorkspace",
       },
       {
-        actionId: "rambla/workspace.previous",
+        actionId: "rambla.workspace.previous",
         labelKey: "settings.shortcuts.help.previousWorkspace",
       },
-      { actionId: "rambla/workspace.next", labelKey: "settings.shortcuts.help.nextWorkspace" },
-      { actionId: "rambla/workspace.pin", labelKey: "Pin chat" },
+      { actionId: "rambla.workspace.next", labelKey: "settings.shortcuts.help.nextWorkspace" },
+      { actionId: "rambla.workspace.pin", labelKey: "Pin chat" },
       {
-        actionId: "rambla/workspace.archive",
+        actionId: "rambla.workspace.archive",
         labelKey: "settings.shortcuts.help.archiveWorkspace",
       },
-      { actionId: "rambla/workspace.archive.undo", labelKey: "Undo archive workspace" },
+      { actionId: "rambla.workspace.archive.undo", labelKey: "Undo archive workspace" },
     ],
+  },
+  {
+    id: "git",
+    titleKey: "settings.shortcuts.sections.git",
+    rows: GIT_COMMANDS.map(({ id, labelKey }) => ({ actionId: id, labelKey })),
   },
   {
     id: "tabs-panes",
     titleKey: "settings.shortcuts.sections.tabsPanes",
     rows: [
-      { actionId: "rambla/workspace.tab.menu.open", labelKey: "settings.shortcuts.help.newTab" },
+      { actionId: "rambla.workspace.tab.menu.open", labelKey: "settings.shortcuts.help.newTab" },
       {
-        actionId: "rambla/workspace.tab.target.agent",
+        actionId: "rambla.workspace.tab.target.agent",
         labelKey: "workspace.tabs.actions.newAgent",
       },
       {
-        actionId: "rambla/workspace.terminal.new",
+        actionId: "rambla.workspace.terminal.new",
         labelKey: "settings.shortcuts.help.newTerminal",
       },
       {
-        actionId: "rambla/workspace.tab.target.browser",
+        actionId: "rambla.workspace.tab.target.browser",
         labelKey: "workspace.tabs.actions.newBrowser",
       },
       {
-        actionId: "rambla/workspace.tab.target.changes",
+        actionId: "rambla.workspace.tab.target.changes",
         labelKey: "workspace.tabs.actions.changes",
       },
-      { actionId: "rambla/workspace.tab.target.files", labelKey: "workspace.tabs.actions.files" },
+      { actionId: "rambla.workspace.tab.target.files", labelKey: "workspace.tabs.actions.files" },
       {
-        actionId: "rambla/workspace.tab.close-current",
+        actionId: "rambla.workspace.tab.close-current",
         labelKey: "settings.shortcuts.help.closeCurrentTab",
       },
       {
-        actionId: "rambla/workspace.tab.reopen-closed",
+        actionId: "rambla.workspace.tab.reopen-closed",
         labelKey: "settings.shortcuts.help.reopenClosedTab",
       },
       {
-        actionId: "rambla/workspace.tab.navigate.index",
+        actionId: "rambla.workspace.tab.navigate.index",
         labelKey: "settings.shortcuts.help.jumpToTab",
       },
       {
-        actionId: "rambla/workspace.tab.previous",
+        actionId: "rambla.workspace.tab.previous",
         labelKey: "settings.shortcuts.help.previousTab",
       },
-      { actionId: "rambla/workspace.tab.next", labelKey: "settings.shortcuts.help.nextTab" },
+      { actionId: "rambla.workspace.tab.next", labelKey: "settings.shortcuts.help.nextTab" },
       {
-        actionId: "rambla/workspace.pane.split.right",
+        actionId: "rambla.workspace.pane.split.right",
         labelKey: "settings.shortcuts.help.splitPaneRight",
       },
       {
-        actionId: "rambla/workspace.pane.split.down",
+        actionId: "rambla.workspace.pane.split.down",
         labelKey: "settings.shortcuts.help.splitPaneDown",
       },
       {
-        actionId: "rambla/workspace.pane.focus.left",
+        actionId: "rambla.workspace.pane.focus.left",
         labelKey: "settings.shortcuts.help.focusPaneLeft",
       },
       {
-        actionId: "rambla/workspace.pane.focus.right",
+        actionId: "rambla.workspace.pane.focus.right",
         labelKey: "settings.shortcuts.help.focusPaneRight",
       },
       {
-        actionId: "rambla/workspace.pane.focus.up",
+        actionId: "rambla.workspace.pane.focus.up",
         labelKey: "settings.shortcuts.help.focusPaneUp",
       },
       {
-        actionId: "rambla/workspace.pane.focus.down",
+        actionId: "rambla.workspace.pane.focus.down",
         labelKey: "settings.shortcuts.help.focusPaneDown",
       },
       {
-        actionId: "rambla/workspace.pane.move-tab.left",
+        actionId: "rambla.workspace.pane.move-tab.left",
         labelKey: "settings.shortcuts.help.moveTabLeft",
       },
       {
-        actionId: "rambla/workspace.pane.move-tab.right",
+        actionId: "rambla.workspace.pane.move-tab.right",
         labelKey: "settings.shortcuts.help.moveTabRight",
       },
       {
-        actionId: "rambla/workspace.pane.move-tab.up",
+        actionId: "rambla.workspace.pane.move-tab.up",
         labelKey: "settings.shortcuts.help.moveTabUp",
       },
       {
-        actionId: "rambla/workspace.pane.move-tab.down",
+        actionId: "rambla.workspace.pane.move-tab.down",
         labelKey: "settings.shortcuts.help.moveTabDown",
       },
       {
-        actionId: "rambla/workspace.pane.maximize.toggle",
+        actionId: "rambla.workspace.pane.maximize.toggle",
         labelKey: "settings.shortcuts.help.toggleMaximizePane",
       },
-      { actionId: "rambla/workspace.pane.close", labelKey: "settings.shortcuts.help.closePane" },
+      { actionId: "rambla.workspace.pane.close", labelKey: "settings.shortcuts.help.closePane" },
     ],
   },
   {
@@ -164,19 +170,19 @@ const SHORTCUT_SECTIONS: readonly ShortcutSectionDefinition[] = [
     titleKey: "settings.shortcuts.sections.layout",
     rows: [
       {
-        actionId: "rambla/sidebar.toggle.left",
+        actionId: "rambla.sidebar.toggle.left",
         labelKey: "settings.shortcuts.help.toggleLeftSidebar",
       },
       {
-        actionId: "rambla/sidebar.toggle.right",
+        actionId: "rambla.sidebar.toggle.right",
         labelKey: "settings.shortcuts.help.toggleRightSidebar",
       },
       {
-        actionId: "rambla/sidebar.toggle.both",
+        actionId: "rambla.sidebar.toggle.both",
         labelKey: "settings.shortcuts.help.toggleBothSidebars",
       },
       {
-        actionId: "rambla/workspace.focus.toggle",
+        actionId: "rambla.workspace.focus.toggle",
         labelKey: "settings.shortcuts.help.toggleFocusMode",
       },
     ],
@@ -186,32 +192,32 @@ const SHORTCUT_SECTIONS: readonly ShortcutSectionDefinition[] = [
     titleKey: "settings.shortcuts.sections.agentInput",
     rows: [
       {
-        actionId: "rambla/message-input.focus",
+        actionId: "rambla.message-input.focus",
         labelKey: "settings.shortcuts.help.focusMessageInput",
       },
       {
-        actionId: "rambla/message-input.model-toggle",
+        actionId: "rambla.message-input.model-toggle",
         labelKey: "settings.shortcuts.help.toggleModelPicker",
       },
       {
-        actionId: "rambla/message-input.effort-cycle",
+        actionId: "rambla.message-input.effort-cycle",
         labelKey: "settings.shortcuts.help.cycleEffort",
       },
       {
-        actionId: "rambla/message-input.mode-cycle",
+        actionId: "rambla.message-input.mode-cycle",
         labelKey: "settings.shortcuts.help.cycleAgentMode",
       },
       {
-        actionId: "rambla/message-input.voice-toggle",
+        actionId: "rambla.message-input.voice-toggle",
         labelKey: "settings.shortcuts.help.toggleVoiceMode",
       },
       {
-        actionId: "rambla/message-input.dictation-toggle",
+        actionId: "rambla.message-input.dictation-toggle",
         labelKey: "settings.shortcuts.help.startStopDictation",
       },
-      { actionId: "rambla/agent.interrupt", labelKey: "settings.shortcuts.help.interruptAgent" },
+      { actionId: "rambla.agent.interrupt", labelKey: "settings.shortcuts.help.interruptAgent" },
       {
-        actionId: "rambla/message-input.voice-mute-toggle",
+        actionId: "rambla.message-input.voice-mute-toggle",
         labelKey: "settings.shortcuts.help.muteUnmuteVoiceMode",
       },
     ],

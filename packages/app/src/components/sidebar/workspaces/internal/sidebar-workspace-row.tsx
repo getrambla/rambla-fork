@@ -174,7 +174,7 @@ function SidebarWorkspaceRowBound({
   }, [onToggleWorkspacePin, workspace]);
   const onTogglePin = canPin ? handleTogglePin : undefined;
 
-  const archiveShortcutKeys = useShortcutKeys("rambla/workspace.archive");
+  const archiveShortcutKeys = useShortcutKeys("rambla.workspace.archive");
   const { hasClearableAttention, canMarkUnread, clearAttention, markUnread } =
     useWorkspaceReadState({
       serverId: workspace.serverId,

@@ -91,7 +91,7 @@ export function WorkspaceRenameHost() {
     [getRouteLocation],
   );
 
-  useActionHandler("rambla/workspace.rename", handle, {
+  useActionHandler("rambla.workspace.rename", handle, {
     enabled: isEnabled,
   });
 

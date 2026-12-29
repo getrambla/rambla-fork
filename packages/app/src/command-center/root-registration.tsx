@@ -166,7 +166,7 @@ export function CommandCenterRootActions() {
           sectionTitle: t("shell.commandCenter.actions"),
           icon: AddProjectIcon,
           // The help id remains "new-agent" because user overrides are keyed by its binding id.
-          shortcutKeys: shortcutKeys("rambla/project.open"),
+          shortcutKeys: shortcutKeys("rambla.project.open"),
         },
       },
       {
@@ -177,14 +177,14 @@ export function CommandCenterRootActions() {
         keywords: ["new", "workspace", "worktree", "branch"],
         visibility: "always",
         run: () => {
-          actionRegistry.dispatch("rambla/workspace.new");
+          actionRegistry.dispatch("rambla.workspace.new");
         },
         presentation: {
           kind: "action",
           title: t("sidebar.actions.newWorkspace"),
           sectionTitle: t("shell.commandCenter.actions"),
           icon: PlusIcon,
-          shortcutKeys: shortcutKeys("rambla/workspace.new"),
+          shortcutKeys: shortcutKeys("rambla.workspace.new"),
         },
       },
       {
@@ -203,7 +203,7 @@ export function CommandCenterRootActions() {
           title: t("settings.shortcuts.help.switchRecentWorkspace"),
           sectionTitle: t("shell.commandCenter.actions"),
           icon: SwitchWorkspaceIcon,
-          shortcutKeys: shortcutKeys("rambla/workspace.switcher.next"),
+          shortcutKeys: shortcutKeys("rambla.workspace.switcher.next"),
         },
       },
       {
@@ -294,7 +294,7 @@ export function CommandCenterRootActions() {
           title: t("sidebar.actions.settings"),
           sectionTitle: t("shell.commandCenter.actions"),
           icon: SettingsIcon,
-          shortcutKeys: shortcutKeys("rambla/settings.toggle"),
+          shortcutKeys: shortcutKeys("rambla.settings.toggle"),
         },
       },
       // Toggle left sidebar is global: it calls the panel store directly and works on every route.
@@ -319,7 +319,7 @@ export function CommandCenterRootActions() {
           title: t("settings.shortcuts.help.toggleLeftSidebar"),
           sectionTitle: t("shell.commandCenter.actions"),
           icon: PanelLeftIcon,
-          shortcutKeys: shortcutKeys("rambla/sidebar.toggle.left"),
+          shortcutKeys: shortcutKeys("rambla.sidebar.toggle.left"),
         },
       },
     ];
@@ -364,7 +364,7 @@ export function CommandCenterRootActions() {
           title: t("sidebar.help.shortcuts"),
           sectionTitle: t("shell.commandCenter.actions"),
           icon: KeyboardIcon,
-          shortcutKeys: shortcutKeys("rambla/shortcuts-dialog.toggle"),
+          shortcutKeys: shortcutKeys("rambla.shortcuts-dialog.toggle"),
         },
       });
     }

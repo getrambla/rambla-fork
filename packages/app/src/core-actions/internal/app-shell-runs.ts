@@ -15,20 +15,20 @@ const DECLINED: ActionDeclined = { handled: false };
 
 /** The core actions the app shell runs. Every other core action runs only in a mounted surface. */
 export const APP_SHELL_ACTION_IDS = [
-  "rambla/project.open",
-  "rambla/settings.toggle",
-  "rambla/command-center.toggle",
-  "rambla/command-center.files",
-  "rambla/command-center.archived",
-  "rambla/shortcuts-dialog.toggle",
-  "rambla/theme.cycle",
-  "rambla/sidebar.toggle.left",
-  "rambla/sidebar.toggle.both",
-  "rambla/workspace.navigate.index",
-  "rambla/workspace.previous",
-  "rambla/workspace.next",
-  "rambla/workspace.switcher.next",
-  "rambla/workspace.switcher.previous",
+  "rambla.project.open",
+  "rambla.settings.toggle",
+  "rambla.command-center.toggle",
+  "rambla.command-center.files",
+  "rambla.command-center.archived",
+  "rambla.shortcuts-dialog.toggle",
+  "rambla.theme.cycle",
+  "rambla.sidebar.toggle.left",
+  "rambla.sidebar.toggle.both",
+  "rambla.workspace.navigate.index",
+  "rambla.workspace.previous",
+  "rambla.workspace.next",
+  "rambla.workspace.switcher.next",
+  "rambla.workspace.switcher.previous",
 ] as const;
 
 export type AppShellActionId = (typeof APP_SHELL_ACTION_IDS)[number];
@@ -93,8 +93,8 @@ export function createAppShellRuns(shell: AppShell): AppShellRuns {
   }
 
   return {
-    "rambla/project.open": () => shell.openProjectPicker(),
-    "rambla/settings.toggle": () => {
+    "rambla.project.open": () => shell.openProjectPicker(),
+    "rambla.settings.toggle": () => {
       if (!shell.pathname().startsWith("/settings")) {
         shell.router.push(buildSettingsRoute());
       } else if (!shell.isMobile()) {
@@ -103,37 +103,37 @@ export function createAppShellRuns(shell: AppShell): AppShellRuns {
         shell.router.back();
       }
     },
-    "rambla/command-center.toggle": () => {
+    "rambla.command-center.toggle": () => {
       const store = useKeyboardShortcutsStore.getState();
       store.setCommandCenterOpen(!store.commandCenterOpen);
     },
-    "rambla/command-center.files": () => {
+    "rambla.command-center.files": () => {
       if (!parseHostWorkspaceRouteFromPathname(shell.pathname())) {
-        return shell.dispatch("rambla/workspace.project.pick") ? undefined : DECLINED;
+        return shell.dispatch("rambla.workspace.project.pick") ? undefined : DECLINED;
       }
       useKeyboardShortcutsStore
         .getState()
         .setCommandCenterOpen(true, { sublistId: COMMAND_CENTER_FILES_SUBLIST_ID });
     },
-    "rambla/command-center.archived": () => {
+    "rambla.command-center.archived": () => {
       useKeyboardShortcutsStore.getState().showCommandCenterTab("archived");
     },
-    "rambla/shortcuts-dialog.toggle": () => {
+    "rambla.shortcuts-dialog.toggle": () => {
       const store = useKeyboardShortcutsStore.getState();
       store.setShortcutsDialogOpen(!store.shortcutsDialogOpen);
     },
-    "rambla/theme.cycle": () => shell.cycleTheme(),
+    "rambla.theme.cycle": () => shell.cycleTheme(),
     // A focused workspace takes both sidebars first; elsewhere only the agent list exists.
-    "rambla/sidebar.toggle.left": () => shell.toggleAgentList(),
-    "rambla/sidebar.toggle.both": () => shell.toggleAgentList(),
-    "rambla/workspace.navigate.index": ({ index }) => {
+    "rambla.sidebar.toggle.left": () => shell.toggleAgentList(),
+    "rambla.sidebar.toggle.both": () => shell.toggleAgentList(),
+    "rambla.workspace.navigate.index": ({ index }) => {
       if (index === undefined) return DECLINED;
       return jumpTo(sidebarTargets()[index - 1] ?? null);
     },
-    "rambla/workspace.previous": () => jumpRelative(-1),
-    "rambla/workspace.next": () => jumpRelative(1),
-    "rambla/workspace.switcher.next": () => cycleSwitcher(1),
-    "rambla/workspace.switcher.previous": () => cycleSwitcher(-1),
+    "rambla.workspace.previous": () => jumpRelative(-1),
+    "rambla.workspace.next": () => jumpRelative(1),
+    "rambla.workspace.switcher.next": () => cycleSwitcher(1),
+    "rambla.workspace.switcher.previous": () => cycleSwitcher(-1),
   };
 }
 

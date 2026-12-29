@@ -83,7 +83,7 @@ jobs:
                 break
               fi
               TERMINAL_ID="$(jq -er '.id' <<<"$TERMINAL_JSON")"
-              ./result/bin/rambla terminal send-keys "$TERMINAL_ID" 'PATH= "$RAMBLA_HOOK_CLI" --version && printf "nix-terminal-%s\n" ok' Enter
+              ./result/bin/rambla terminal send-keys "$TERMINAL_ID" 'RAMBLA_BIN="$(command -v rambla)" && PATH= "$RAMBLA_BIN" --version && printf "nix-terminal-%s\n" ok' Enter
               deadline=$((SECONDS + 15))
               while (( SECONDS < deadline )); do
                 if ./result/bin/rambla terminal capture "$TERMINAL_ID" --json \

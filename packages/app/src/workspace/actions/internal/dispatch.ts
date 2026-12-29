@@ -157,115 +157,115 @@ function toggleBothSidebars({ commands, host, isCompact }: WorkspaceActionContex
  * Every workspace action id and the command it runs.
  */
 const ALWAYS_AVAILABLE_ACTIONS: Readonly<Record<string, WorkspaceActionHandler>> = {
-  "rambla/workspace.terminal.new": ({ commands }) => {
+  "rambla.workspace.terminal.new": ({ commands }) => {
     commands.create.terminal();
   },
-  "rambla/workspace.tab.menu.open": ({ commands, focusedPane }) => {
+  "rambla.workspace.tab.menu.open": ({ commands, focusedPane }) => {
     commands.tabs.openNewTab({ paneId: focusedPane.pane?.id });
   },
-  "rambla/workspace.tab.close-current": ({ commands, host }) => {
+  "rambla.workspace.tab.close-current": ({ commands, host }) => {
     const currentTabId = host.readFocusedTabId();
     if (currentTabId) {
       void commands.tabs.close(currentTabId);
     }
   },
-  "rambla/workspace.tab.navigate.index": ({ commands, focusedPane }, invocation) => {
+  "rambla.workspace.tab.navigate.index": ({ commands, focusedPane }, invocation) => {
     if (invocation.index === undefined) return DECLINED;
     const next = focusedPane.tabs[invocation.index - 1]?.descriptor ?? null;
     if (next?.tabId) {
       commands.tabs.reveal(next.tabId);
     }
   },
-  "rambla/workspace.tab.previous": (ctx) => revealAdjacentTab(ctx, -1),
-  "rambla/workspace.tab.next": (ctx) => revealAdjacentTab(ctx, 1),
+  "rambla.workspace.tab.previous": (ctx) => revealAdjacentTab(ctx, -1),
+  "rambla.workspace.tab.next": (ctx) => revealAdjacentTab(ctx, 1),
 
-  "rambla/workspace.tab.target.agent": ({ commands, focusedPane }) => {
+  "rambla.workspace.tab.target.agent": ({ commands, focusedPane }) => {
     commands.create.draft({ paneId: focusedPane.pane?.id });
   },
-  "rambla/workspace.tab.target.browser": ({ commands, focusedPane }) => {
+  "rambla.workspace.tab.target.browser": ({ commands, focusedPane }) => {
     commands.create.browser({ paneId: focusedPane.pane?.id });
   },
-  "rambla/workspace.tab.target.changes": ({ commands, isGitCheckout, isCompact }) => {
+  "rambla.workspace.tab.target.changes": ({ commands, isGitCheckout, isCompact }) => {
     if (isGitCheckout) {
       commands.explorer.openView("changes", { isCompact });
     }
   },
-  "rambla/workspace.tab.target.files": ({ commands, isCompact }) => {
+  "rambla.workspace.tab.target.files": ({ commands, isCompact }) => {
     commands.explorer.openView("files", { isCompact });
   },
 
-  "rambla/workspace.tab.open.changes": openExplorerView("changes"),
-  "rambla/workspace.tab.open.files": openExplorerView("files"),
-  "rambla/workspace.tab.open.pull-request": openPullRequestInConfiguredPlace,
-  "rambla/workspace.tab.open.pull-request.side-pane": openPullRequestBeside,
-  "rambla/workspace.tab.open.pull-request.focused-pane": openPullRequestInFocusedPane,
+  "rambla.workspace.tab.open.changes": openExplorerView("changes"),
+  "rambla.workspace.tab.open.files": openExplorerView("files"),
+  "rambla.workspace.tab.open.pull-request": openPullRequestInConfiguredPlace,
+  "rambla.workspace.tab.open.pull-request.side-pane": openPullRequestBeside,
+  "rambla.workspace.tab.open.pull-request.focused-pane": openPullRequestInFocusedPane,
 
-  "rambla/workspace.tab.rename-current": ({ focusedPane, host }) => {
+  "rambla.workspace.tab.rename-current": ({ focusedPane, host }) => {
     const descriptor = focusedPane.activeTab?.descriptor;
     if (descriptor) host.renameTab(descriptor);
   },
-  "rambla/workspace.tab.reload-current": (ctx) => {
+  "rambla.workspace.tab.reload-current": (ctx) => {
     const agentId = activeAgentId(ctx);
     if (agentId) void ctx.host.reloadAgent(agentId);
   },
-  "rambla/workspace.tab.copy-resume-command": (ctx) => {
+  "rambla.workspace.tab.copy-resume-command": (ctx) => {
     const agentId = activeAgentId(ctx);
     if (agentId) void ctx.commands.copy.resumeCommand(agentId);
   },
-  "rambla/workspace.tab.copy-id": ({ commands, focusedPane }) => {
+  "rambla.workspace.tab.copy-id": ({ commands, focusedPane }) => {
     const target = focusedPane.activeTab?.descriptor.target;
     if (target?.kind === "agent") void commands.copy.agentId(target.agentId);
     if (target?.kind === "terminal") void commands.copy.terminalId(target.terminalId);
   },
 
-  "rambla/workspace.tab.copy-file-path": (ctx) => {
+  "rambla.workspace.tab.copy-file-path": (ctx) => {
     const path = activeFilePath(ctx);
     if (path !== null) void ctx.host.copyFilePath(path);
   },
-  "rambla/workspace.tab.reveal-in-files": (ctx) => {
+  "rambla.workspace.tab.reveal-in-files": (ctx) => {
     const path = activeFilePath(ctx);
     if (path !== null) void ctx.host.revealFileInFiles(path);
   },
 
-  "rambla/workspace.tab.close-left": closeTabsAround((commands, id) =>
+  "rambla.workspace.tab.close-left": closeTabsAround((commands, id) =>
     commands.tabs.closeToLeft(id),
   ),
-  "rambla/workspace.tab.close-right": closeTabsAround((commands, id) =>
+  "rambla.workspace.tab.close-right": closeTabsAround((commands, id) =>
     commands.tabs.closeToRight(id),
   ),
-  "rambla/workspace.tab.close-others": closeTabsAround((commands, id) =>
+  "rambla.workspace.tab.close-others": closeTabsAround((commands, id) =>
     commands.tabs.closeOthers(id),
   ),
 
-  "rambla/workspace.pane.split.right": splitFocusedPane("right"),
-  "rambla/workspace.pane.split.down": splitFocusedPane("bottom"),
-  "rambla/workspace.pane.close": ({ commands, focusedPane }) => {
+  "rambla.workspace.pane.split.right": splitFocusedPane("right"),
+  "rambla.workspace.pane.split.down": splitFocusedPane("bottom"),
+  "rambla.workspace.pane.close": ({ commands, focusedPane }) => {
     if (focusedPane.pane) void commands.panes.close(focusedPane.pane.id);
   },
-  ...paneDirectionActions("rambla/workspace.pane.focus", ({ commands }, direction) => {
+  ...paneDirectionActions("rambla.workspace.pane.focus", ({ commands }, direction) => {
     commands.panes.focusAdjacent(direction);
   }),
-  ...paneDirectionActions("rambla/workspace.pane.move-tab", ({ commands }, direction) => {
+  ...paneDirectionActions("rambla.workspace.pane.move-tab", ({ commands }, direction) => {
     commands.panes.moveActiveTabAdjacent(direction);
   }),
-  "rambla/workspace.focus.toggle": ({ host }) => {
+  "rambla.workspace.focus.toggle": ({ host }) => {
     host.toggleFocusMode();
   },
 
-  "rambla/sidebar.toggle.right": ({ commands, isCompact }) => {
+  "rambla.sidebar.toggle.right": ({ commands, isCompact }) => {
     commands.explorer.toggle({ isCompact });
   },
-  "rambla/sidebar.toggle.both": toggleBothSidebars,
+  "rambla.sidebar.toggle.both": toggleBothSidebars,
 };
 
 const SETUP_ACTIONS: Readonly<Record<string, WorkspaceActionHandler>> = {
-  "rambla/workspace.setup.show": ({ host }) => {
+  "rambla.workspace.setup.show": ({ host }) => {
     host.openSetupTab();
   },
 };
 
 const REOPEN_CLOSED_ACTIONS: Readonly<Record<string, WorkspaceActionHandler>> = {
-  "rambla/workspace.tab.reopen-closed": ({ commands }) => commands.tabs.reopenClosed(),
+  "rambla.workspace.tab.reopen-closed": ({ commands }) => commands.tabs.reopenClosed(),
 };
 
 function revealAdjacentTab({ commands, focusedPane }: WorkspaceActionContext, delta: 1 | -1): void {

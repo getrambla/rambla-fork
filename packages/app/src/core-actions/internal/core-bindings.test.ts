@@ -10,6 +10,7 @@ import {
 } from "@/keyboard";
 import { keyboardEventToComboString } from "@/keyboard/shortcut-string";
 import { UNASSIGNED_COMBO, type ShortcutOverrides } from "@/keyboard/shortcut-override-store";
+import { GIT_COMMANDS } from "@/git/commands";
 import { formatShortcut } from "@/utils/format-shortcut";
 import { createRecordingCoreRegistries } from "../testing";
 import { buildShortcutSections, type ShortcutSection } from "./sections";
@@ -171,61 +172,61 @@ describe("keyboard-shortcuts", () => {
       name: "matches Cmd+O to open project",
       event: { key: "o", code: "KeyO", metaKey: true },
       context: { isMac: true },
-      action: "rambla/project.open",
+      action: "rambla.project.open",
     },
     {
       name: "matches Cmd+N to create new workspace on mac",
       event: { key: "n", code: "KeyN", metaKey: true },
       context: { isMac: true, commandCenterOpen: false },
-      action: "rambla/workspace.new",
+      action: "rambla.workspace.new",
     },
     {
       name: "matches Ctrl+N to create new workspace on non-mac",
       event: { key: "n", code: "KeyN", ctrlKey: true },
       context: { isMac: false, commandCenterOpen: false, focusScope: "other" },
-      action: "rambla/workspace.new",
+      action: "rambla.workspace.new",
     },
     {
       name: "matches Cmd+P to search workspace files on mac",
       event: { key: "p", code: "KeyP", metaKey: true },
       context: { isMac: true, commandCenterOpen: false },
-      action: "rambla/command-center.files",
+      action: "rambla.command-center.files",
     },
     {
       name: "matches Ctrl+P to search workspace files on non-mac",
       event: { key: "p", code: "KeyP", ctrlKey: true },
       context: { isMac: false, commandCenterOpen: false, focusScope: "other" },
-      action: "rambla/command-center.files",
+      action: "rambla.command-center.files",
     },
     {
       name: "matches Cmd+Y to show archived on mac",
       event: { key: "y", code: "KeyY", metaKey: true },
       context: { isMac: true, commandCenterOpen: false },
-      action: "rambla/command-center.archived",
+      action: "rambla.command-center.archived",
     },
     {
       name: "matches Cmd+Y to show archived while the command center is open",
       event: { key: "y", code: "KeyY", metaKey: true },
       context: { isMac: true, commandCenterOpen: true },
-      action: "rambla/command-center.archived",
+      action: "rambla.command-center.archived",
     },
     {
       name: "matches Ctrl+Y to show archived on non-mac",
       event: { key: "y", code: "KeyY", ctrlKey: true },
       context: { isMac: false, commandCenterOpen: true, focusScope: "other" },
-      action: "rambla/command-center.archived",
+      action: "rambla.command-center.archived",
     },
     {
       name: "matches question-mark shortcut to toggle the shortcuts dialog",
       event: { key: "?", code: "Slash", shiftKey: true },
       context: { focusScope: "other" },
-      action: "rambla/shortcuts-dialog.toggle",
+      action: "rambla.shortcuts-dialog.toggle",
     },
     {
       name: "matches workspace index jump on web via Alt+digit",
       event: { key: "2", code: "Digit2", altKey: true },
       context: { usesDesktopBindings: false },
-      action: "rambla/workspace.navigate.index",
+      action: "rambla.workspace.navigate.index",
 
       index: 2,
     },
@@ -233,7 +234,7 @@ describe("keyboard-shortcuts", () => {
       name: "matches workspace index jump on desktop via Mod+digit",
       event: { key: "2", code: "Digit2", metaKey: true },
       context: { isMac: true, usesDesktopBindings: true },
-      action: "rambla/workspace.navigate.index",
+      action: "rambla.workspace.navigate.index",
 
       index: 2,
     },
@@ -241,7 +242,7 @@ describe("keyboard-shortcuts", () => {
       name: "matches tab index jump on mac desktop via Cmd+Alt+digit",
       event: { key: "@", code: "Digit2", metaKey: true, altKey: true },
       context: { isMac: true, usesDesktopBindings: true },
-      action: "rambla/workspace.tab.navigate.index",
+      action: "rambla.workspace.tab.navigate.index",
 
       index: 2,
     },
@@ -249,7 +250,7 @@ describe("keyboard-shortcuts", () => {
       name: "matches tab index jump on non-mac desktop via Alt+digit",
       event: { key: "2", code: "Digit2", altKey: true },
       context: { isMac: false, usesDesktopBindings: true },
-      action: "rambla/workspace.tab.navigate.index",
+      action: "rambla.workspace.tab.navigate.index",
 
       index: 2,
     },
@@ -257,7 +258,7 @@ describe("keyboard-shortcuts", () => {
       name: "matches tab index jump on web via Alt+Shift+digit",
       event: { key: "@", code: "Digit2", altKey: true, shiftKey: true },
       context: { usesDesktopBindings: false },
-      action: "rambla/workspace.tab.navigate.index",
+      action: "rambla.workspace.tab.navigate.index",
 
       index: 2,
     },
@@ -265,84 +266,84 @@ describe("keyboard-shortcuts", () => {
       name: "matches workspace relative navigation on web via Alt+[",
       event: { key: "[", code: "BracketLeft", altKey: true },
       context: { usesDesktopBindings: false },
-      action: "rambla/workspace.previous",
+      action: "rambla.workspace.previous",
     },
     {
       name: "matches workspace relative navigation on desktop via Mod+]",
       event: { key: "]", code: "BracketRight", ctrlKey: true },
       context: { usesDesktopBindings: true },
-      action: "rambla/workspace.next",
+      action: "rambla.workspace.next",
     },
     {
       name: "matches tab relative navigation via Alt+Shift+]",
       event: { key: "}", code: "BracketRight", altKey: true, shiftKey: true },
-      action: "rambla/workspace.tab.next",
+      action: "rambla.workspace.tab.next",
     },
     {
       name: "matches tab relative navigation on macOS desktop via Cmd+Shift+[",
       event: { key: "{", code: "BracketLeft", metaKey: true, shiftKey: true },
       context: { isMac: true, usesDesktopBindings: true },
-      action: "rambla/workspace.tab.previous",
+      action: "rambla.workspace.tab.previous",
     },
     {
       name: "matches tab relative navigation on macOS desktop via Cmd+Shift+]",
       event: { key: "}", code: "BracketRight", metaKey: true, shiftKey: true },
       context: { isMac: true, usesDesktopBindings: true },
-      action: "rambla/workspace.tab.next",
+      action: "rambla.workspace.tab.next",
     },
     {
       name: "matches Mod+T to open new tab",
       event: { key: "t", code: "KeyT", metaKey: true },
       context: { isMac: true },
-      action: "rambla/workspace.tab.menu.open",
+      action: "rambla.workspace.tab.menu.open",
     },
     {
       name: "matches Alt+Shift+W to close current tab on web",
       event: { key: "W", code: "KeyW", altKey: true, shiftKey: true },
       context: { usesDesktopBindings: false },
-      action: "rambla/workspace.tab.close-current",
+      action: "rambla.workspace.tab.close-current",
     },
     {
       name: "matches Cmd+W to close current tab on mac desktop",
       event: { key: "w", code: "KeyW", metaKey: true },
       context: { isMac: true, usesDesktopBindings: true },
-      action: "rambla/workspace.tab.close-current",
+      action: "rambla.workspace.tab.close-current",
     },
     {
       name: "matches Ctrl+W to close current tab on non-mac desktop",
       event: { key: "w", code: "KeyW", ctrlKey: true },
       context: { isMac: false, usesDesktopBindings: true },
-      action: "rambla/workspace.tab.close-current",
+      action: "rambla.workspace.tab.close-current",
     },
     {
       name: "matches Ctrl+O to open project on non-mac",
       event: { key: "o", code: "KeyO", ctrlKey: true },
       context: { isMac: false },
-      action: "rambla/project.open",
+      action: "rambla.project.open",
     },
     {
       name: "matches Ctrl+K for command center on non-mac",
       event: { key: "k", code: "KeyK", ctrlKey: true },
       context: { isMac: false },
-      action: "rambla/command-center.toggle",
+      action: "rambla.command-center.toggle",
     },
     {
       name: "matches Cmd+Backslash to split pane right on macOS",
       event: { key: "\\", code: "Backslash", metaKey: true },
       context: { isMac: true },
-      action: "rambla/workspace.pane.split.right",
+      action: "rambla.workspace.pane.split.right",
     },
     {
       name: "matches Cmd+Shift+Backslash to split pane down on macOS",
       event: { key: "|", code: "Backslash", metaKey: true, shiftKey: true },
       context: { isMac: true },
-      action: "rambla/workspace.pane.split.down",
+      action: "rambla.workspace.pane.split.down",
     },
     {
       name: "matches Cmd+Shift+ArrowRight to focus pane right on macOS",
       event: { key: "ArrowRight", code: "ArrowRight", metaKey: true, shiftKey: true },
       context: { isMac: true },
-      action: "rambla/workspace.pane.focus.right",
+      action: "rambla.workspace.pane.focus.right",
     },
     {
       name: "matches Cmd+Shift+Alt+ArrowDown to move tab down on macOS",
@@ -354,85 +355,85 @@ describe("keyboard-shortcuts", () => {
         altKey: true,
       },
       context: { isMac: true },
-      action: "rambla/workspace.pane.move-tab.down",
+      action: "rambla.workspace.pane.move-tab.down",
     },
     {
       name: "matches Cmd+Shift+Enter to maximize the pane on macOS",
       event: { key: "Enter", code: "Enter", metaKey: true, shiftKey: true },
       context: { isMac: true },
-      action: "rambla/workspace.pane.maximize.toggle",
+      action: "rambla.workspace.pane.maximize.toggle",
     },
     {
       name: "matches Ctrl+Shift+Enter to maximize the pane on non-mac",
       event: { key: "Enter", code: "Enter", ctrlKey: true, shiftKey: true },
       context: { isMac: false, focusScope: "message-input" },
-      action: "rambla/workspace.pane.maximize.toggle",
+      action: "rambla.workspace.pane.maximize.toggle",
     },
     {
       name: "matches Cmd+Shift+W to close pane on macOS",
       event: { key: "W", code: "KeyW", metaKey: true, shiftKey: true },
       context: { isMac: true },
-      action: "rambla/workspace.pane.close",
+      action: "rambla.workspace.pane.close",
     },
     {
       name: "matches Cmd+B sidebar toggle on macOS",
       event: { key: "b", code: "KeyB", metaKey: true },
       context: { isMac: true },
-      action: "rambla/sidebar.toggle.left",
+      action: "rambla.sidebar.toggle.left",
     },
     {
       name: "routes Mod+. to toggle both sidebars on non-mac",
       event: { key: ".", code: "Period", ctrlKey: true },
       context: { isMac: false },
-      action: "rambla/sidebar.toggle.both",
+      action: "rambla.sidebar.toggle.both",
     },
     {
       name: "matches Dvorak logical Cmd+. to toggle both sidebars on macOS",
       event: { key: ".", code: "KeyE", metaKey: true },
       context: { isMac: true },
-      action: "rambla/sidebar.toggle.both",
+      action: "rambla.sidebar.toggle.both",
     },
     {
       name: "routes Mod+D to message-input action outside terminal",
       event: { key: "d", code: "KeyD", metaKey: true },
       context: { isMac: true, focusScope: "message-input" },
-      action: "rambla/message-input.dictation-toggle",
+      action: "rambla.message-input.dictation-toggle",
     },
     {
       name: "toggles the model picker from the composer",
       event: { key: "/", code: "Slash", metaKey: true },
       context: { isMac: true, focusScope: "message-input" },
-      action: "rambla/message-input.model-toggle",
+      action: "rambla.message-input.model-toggle",
     },
     {
       name: "toggles the model picker while its search field has focus",
       event: { key: "/", code: "Slash", metaKey: true },
       context: { isMac: true, focusScope: "editable" },
-      action: "rambla/message-input.model-toggle",
+      action: "rambla.message-input.model-toggle",
     },
     {
       name: "cycles effort with the shifted slash character",
       event: { key: "?", code: "Slash", metaKey: true, shiftKey: true },
       context: { isMac: true, focusScope: "message-input" },
-      action: "rambla/message-input.effort-cycle",
+      action: "rambla.message-input.effort-cycle",
     },
     {
       name: "routes Shift+Tab to cycle agent mode from the message input",
       event: { key: "Tab", code: "Tab", shiftKey: true },
       context: { focusScope: "message-input" },
-      action: "rambla/message-input.mode-cycle",
+      action: "rambla.message-input.mode-cycle",
     },
     {
       name: "routes space to voice mute toggle outside editable scopes",
       event: { key: " ", code: "Space" },
       context: { focusScope: "other" },
-      action: "rambla/message-input.voice-mute-toggle",
+      action: "rambla.message-input.voice-mute-toggle",
     },
     {
       name: "routes Escape to agent interrupt outside terminal focus",
       event: { key: "Escape", code: "Escape" },
       context: { focusScope: "message-input" },
-      action: "rambla/agent.interrupt",
+      action: "rambla.agent.interrupt",
       preventDefault: false,
       stopPropagation: false,
     },
@@ -443,25 +444,25 @@ describe("keyboard-shortcuts", () => {
       name: "matches Cmd+Alt+T to cycle theme on macOS when Option substitutes event.key",
       event: { key: "\u2020", code: "KeyT", metaKey: true, altKey: true },
       context: { isMac: true },
-      action: "rambla/theme.cycle",
+      action: "rambla.theme.cycle",
     },
     {
       name: "matches Alt+Shift+[ to previous tab on macOS when Option substitutes event.key",
       event: { key: "\u201D", code: "BracketLeft", altKey: true, shiftKey: true },
       context: { isMac: true },
-      action: "rambla/workspace.tab.previous",
+      action: "rambla.workspace.tab.previous",
     },
     {
       name: "matches Alt+Shift+] to next tab on macOS when Option substitutes event.key",
       event: { key: "\u2019", code: "BracketRight", altKey: true, shiftKey: true },
       context: { isMac: true },
-      action: "rambla/workspace.tab.next",
+      action: "rambla.workspace.tab.next",
     },
     {
       name: "matches Alt+[ to previous workspace on macOS web when Option substitutes event.key",
       event: { key: "\u201C", code: "BracketLeft", altKey: true },
       context: { isMac: true, usesDesktopBindings: false },
-      action: "rambla/workspace.previous",
+      action: "rambla.workspace.previous",
       preventDefault: true,
       stopPropagation: true,
     },
@@ -469,7 +470,7 @@ describe("keyboard-shortcuts", () => {
       name: "matches Alt+] to next workspace on macOS web when Option substitutes event.key",
       event: { key: "\u2018", code: "BracketRight", altKey: true },
       context: { isMac: true, usesDesktopBindings: false },
-      action: "rambla/workspace.next",
+      action: "rambla.workspace.next",
       preventDefault: true,
       stopPropagation: true,
     },
@@ -477,7 +478,7 @@ describe("keyboard-shortcuts", () => {
       name: "matches Alt+Shift+W to close current tab on macOS web when Option substitutes event.key",
       event: { key: "\u201E", code: "KeyW", altKey: true, shiftKey: true },
       context: { isMac: true, usesDesktopBindings: false },
-      action: "rambla/workspace.tab.close-current",
+      action: "rambla.workspace.tab.close-current",
     },
   ];
 
@@ -503,7 +504,7 @@ describe("keyboard-shortcuts", () => {
       expectShortcutResolution({
         event,
         context: { isMac },
-        action: "rambla/workspace.archive.undo",
+        action: "rambla.workspace.archive.undo",
       });
     });
 
@@ -706,7 +707,7 @@ describe("keyboard-shortcuts", () => {
         overrides: { [PANE_FOCUS_DOWN_BINDING]: "Alt+J" },
       });
 
-      expect(result.match?.action).toBe("rambla/workspace.pane.focus.down");
+      expect(result.match?.action).toBe("rambla.workspace.pane.focus.down");
     });
 
     it("still fires outside a text field", () => {
@@ -716,7 +717,7 @@ describe("keyboard-shortcuts", () => {
         overrides: { [PANE_FOCUS_DOWN_BINDING]: "Alt+J" },
       });
 
-      expect(result.match?.action).toBe("rambla/workspace.pane.focus.down");
+      expect(result.match?.action).toBe("rambla.workspace.pane.focus.down");
     });
 
     it.each([
@@ -747,7 +748,7 @@ describe("keyboard-shortcuts", () => {
           context: { isMac: true, focusScope: "other" },
           overrides,
         });
-        expect(outside.match?.action).toBe("rambla/workspace.pane.focus.down");
+        expect(outside.match?.action).toBe("rambla.workspace.pane.focus.down");
       },
     );
   });
@@ -779,7 +780,7 @@ describe("keyboard-shortcuts", () => {
             context: { isMac: true, focusScope: "other" },
             overrides,
           }).match?.action,
-        ).toBe("rambla/workspace.tab.menu.open");
+        ).toBe("rambla.workspace.tab.menu.open");
       },
     );
 
@@ -793,7 +794,7 @@ describe("keyboard-shortcuts", () => {
           context: { isMac: true, focusScope: "editable" },
           overrides: tabOverrides,
         }).match?.action,
-      ).toBe("rambla/workspace.tab.menu.open");
+      ).toBe("rambla.workspace.tab.menu.open");
 
       const enterOverrides = {
         "workspace-tab-new-cmd-t-mac": "Enter",
@@ -804,7 +805,7 @@ describe("keyboard-shortcuts", () => {
           context: { isMac: true, focusScope: "editable" },
           overrides: enterOverrides,
         }).match?.action,
-      ).toBe("rambla/workspace.tab.menu.open");
+      ).toBe("rambla.workspace.tab.menu.open");
     });
 
     it("blocks Command Center and Terminal when command-center-toggle is rebound to printable J", () => {
@@ -844,7 +845,7 @@ describe("keyboard-shortcuts", () => {
           context: { isMac: true, commandCenterOpen: false, focusScope: "other" },
           overrides,
         }).match?.action,
-      ).toBe("rambla/command-center.toggle");
+      ).toBe("rambla.command-center.toggle");
     });
   });
 
@@ -861,7 +862,7 @@ describe("keyboard-shortcuts", () => {
     const secondResult = keys.press({ key: "s", code: "KeyS" }, context);
 
     expect(secondResult.match).toEqual({
-      action: "rambla/workspace.terminal.new",
+      action: "rambla.workspace.terminal.new",
       index: undefined,
     });
     expect(secondResult.preventDefault).toBe(true);
@@ -874,7 +875,7 @@ describe("keyboard-shortcuts", () => {
     expectShortcutResolution({
       event: { key: "t", code: "KeyT", ctrlKey: true },
       context: { usesDesktopBindings: true, focusScope: "browser" },
-      action: "rambla/workspace.tab.menu.open",
+      action: "rambla.workspace.tab.menu.open",
     });
   });
 
@@ -891,7 +892,7 @@ describe("keyboard-shortcuts", () => {
     keys.press({ key: "Control", code: "ControlLeft", ctrlKey: true }, context);
     const secondStep = keys.press({ key: "j", code: "KeyJ", ctrlKey: true }, context);
 
-    expect(secondStep.match?.action).toBe("rambla/command-center.toggle");
+    expect(secondStep.match?.action).toBe("rambla.command-center.toggle");
     keys.dispose();
   });
 
@@ -920,32 +921,32 @@ describe("shortcut sections", () => {
       name: "uses web defaults for workspace and tab jump",
       context: { isMac: true, usesDesktopBindings: false },
       expectedKeys: {
-        "rambla/project.open": ["mod", "O"],
-        "rambla/workspace.tab.menu.open": ["mod", "T"],
-        "rambla/workspace.navigate.index": ["alt", "1-9"],
-        "rambla/workspace.tab.navigate.index": ["alt", "shift", "1-9"],
-        "rambla/workspace.tab.close-current": ["alt", "shift", "W"],
-        "rambla/workspace.pane.split.right": ["mod", "\\"],
-        "rambla/workspace.pane.close": ["mod", "shift", "W"],
-        "rambla/message-input.mode-cycle": ["shift", "Tab"],
-        "rambla/message-input.model-toggle": ["mod", "/"],
-        "rambla/message-input.effort-cycle": ["mod", "shift", "/"],
+        "rambla.project.open": ["mod", "O"],
+        "rambla.workspace.tab.menu.open": ["mod", "T"],
+        "rambla.workspace.navigate.index": ["alt", "1-9"],
+        "rambla.workspace.tab.navigate.index": ["alt", "shift", "1-9"],
+        "rambla.workspace.tab.close-current": ["alt", "shift", "W"],
+        "rambla.workspace.pane.split.right": ["mod", "\\"],
+        "rambla.workspace.pane.close": ["mod", "shift", "W"],
+        "rambla.message-input.mode-cycle": ["shift", "Tab"],
+        "rambla.message-input.model-toggle": ["mod", "/"],
+        "rambla.message-input.effort-cycle": ["mod", "shift", "/"],
       },
     },
     {
       name: "uses desktop defaults for workspace and tab jump",
       context: { isMac: true, usesDesktopBindings: true },
       expectedKeys: {
-        "rambla/project.open": ["mod", "O"],
-        "rambla/workspace.new": ["mod", "N"],
-        "rambla/workspace.tab.menu.open": ["mod", "T"],
-        "rambla/workspace.navigate.index": ["mod", "1-9"],
-        "rambla/workspace.tab.navigate.index": ["mod", "alt", "1-9"],
+        "rambla.project.open": ["mod", "O"],
+        "rambla.workspace.new": ["mod", "N"],
+        "rambla.workspace.tab.menu.open": ["mod", "T"],
+        "rambla.workspace.navigate.index": ["mod", "1-9"],
+        "rambla.workspace.tab.navigate.index": ["mod", "alt", "1-9"],
         // Derived from `combo: "Cmd+W"`, so the token is `mod`. This binding is
         // mac-only and `formatShortcut` renders `mod` and `meta` both as ⌘.
-        "rambla/workspace.tab.close-current": ["mod", "W"],
-        "rambla/workspace.pane.split.right": ["mod", "\\"],
-        "rambla/workspace.pane.close": ["mod", "shift", "W"],
+        "rambla.workspace.tab.close-current": ["mod", "W"],
+        "rambla.workspace.pane.split.right": ["mod", "\\"],
+        "rambla.workspace.pane.close": ["mod", "shift", "W"],
       },
     },
     {
@@ -953,9 +954,9 @@ describe("shortcut sections", () => {
       context: { isMac: false, usesDesktopBindings: true },
       expectedKeys: {
         // Formats as Ctrl+1-9, like the `mod` token it replaced.
-        "rambla/workspace.navigate.index": ["ctrl", "1-9"],
-        "rambla/workspace.tab.navigate.index": ["alt", "1-9"],
-        "rambla/workspace.tab.close-current": ["ctrl", "W"],
+        "rambla.workspace.navigate.index": ["ctrl", "1-9"],
+        "rambla.workspace.tab.navigate.index": ["alt", "1-9"],
+        "rambla.workspace.tab.close-current": ["ctrl", "W"],
       },
     },
     {
@@ -964,8 +965,8 @@ describe("shortcut sections", () => {
       // Derived from `combo: "Ctrl+B"` / `"Ctrl+."`. Both bindings are non-mac
       // only and `formatShortcut` labels `ctrl` and `mod` both "Ctrl" there.
       expectedKeys: {
-        "rambla/sidebar.toggle.left": ["ctrl", "B"],
-        "rambla/sidebar.toggle.both": ["ctrl", "."],
+        "rambla.sidebar.toggle.left": ["ctrl", "B"],
+        "rambla.sidebar.toggle.both": ["ctrl", "."],
       },
     },
   ];
@@ -992,14 +993,14 @@ describe("shortcut sections", () => {
     // The reported bug: the cheat sheet advertised the shipped default no matter
     // what the user had rebound the shortcut to.
     it("shows the override, not the shipped default", () => {
-      expect(rowChord({}, "rambla/workspace.new")).toEqual([["mod", "N"]]);
-      expect(rowChord({ [NEW_WORKSPACE_BINDING]: "Cmd+Shift+K" }, "rambla/workspace.new")).toEqual([
+      expect(rowChord({}, "rambla.workspace.new")).toEqual([["mod", "N"]]);
+      expect(rowChord({ [NEW_WORKSPACE_BINDING]: "Cmd+Shift+K" }, "rambla.workspace.new")).toEqual([
         ["mod", "shift", "K"],
       ]);
     });
 
     it("shows every step of a multi-step chord override", () => {
-      expect(rowChord({ [NEW_WORKSPACE_BINDING]: "Cmd+K Cmd+N" }, "rambla/workspace.new")).toEqual([
+      expect(rowChord({ [NEW_WORKSPACE_BINDING]: "Cmd+K Cmd+N" }, "rambla.workspace.new")).toEqual([
         ["mod", "K"],
         ["mod", "N"],
       ]);
@@ -1007,19 +1008,19 @@ describe("shortcut sections", () => {
 
     it("reports an unassigned row as having no keys at all", () => {
       expect(
-        rowChord({ [NEW_WORKSPACE_BINDING]: UNASSIGNED_COMBO }, "rambla/workspace.new"),
+        rowChord({ [NEW_WORKSPACE_BINDING]: UNASSIGNED_COMBO }, "rambla.workspace.new"),
       ).toBeNull();
     });
 
     it("returns to the shipped default once the override is cleared", () => {
-      expect(rowChord({ [NEW_WORKSPACE_BINDING]: "Cmd+Shift+K" }, "rambla/workspace.new")).toEqual([
+      expect(rowChord({ [NEW_WORKSPACE_BINDING]: "Cmd+Shift+K" }, "rambla.workspace.new")).toEqual([
         ["mod", "shift", "K"],
       ]);
-      expect(rowChord({}, "rambla/workspace.new")).toEqual([["mod", "N"]]);
+      expect(rowChord({}, "rambla.workspace.new")).toEqual([["mod", "N"]]);
     });
 
     it("lists a rebindable pane-maximize row on macOS and elsewhere", () => {
-      const maximize = "rambla/workspace.pane.maximize.toggle";
+      const maximize = "rambla.workspace.pane.maximize.toggle";
       const nonMac = { isMac: false, usesDesktopBindings: false };
 
       expect(rowChord({}, maximize)).toEqual([["mod", "shift", "Enter"]]);
@@ -1031,41 +1032,41 @@ describe("shortcut sections", () => {
     it("renders an arrow override as an arrow", () => {
       const chord = rowChord(
         { [PANE_FOCUS_LEFT_BINDING]: "Cmd+Alt+ArrowLeft" },
-        "rambla/workspace.pane.focus.left",
+        "rambla.workspace.pane.focus.left",
       );
       expect(chord).toEqual([["mod", "alt", "Left"]]);
       expect(formatShortcut(chord?.[0] ?? [], "mac")).toBe("⌥⌘←");
     });
 
     it("keeps the wildcard token on the index-jump row", () => {
-      expect(rowChord({}, "rambla/workspace.navigate.index")).toEqual([["mod", "1-9"]]);
+      expect(rowChord({}, "rambla.workspace.navigate.index")).toEqual([["mod", "1-9"]]);
     });
 
     it("keeps the bare ? on the show-shortcuts row rather than deriving Shift+?", () => {
-      expect(rowChord({}, "rambla/shortcuts-dialog.toggle")).toEqual([["?"]]);
+      expect(rowChord({}, "rambla.shortcuts-dialog.toggle")).toEqual([["?"]]);
     });
 
     it("keeps the digit range readable when the index jump is rebound", () => {
       expect(
-        rowChord({ [MAC_INDEX_BINDING]: "Ctrl+Digit" }, "rambla/workspace.navigate.index"),
+        rowChord({ [MAC_INDEX_BINDING]: "Ctrl+Digit" }, "rambla.workspace.navigate.index"),
       ).toEqual([["ctrl", "1-9"]]);
     });
 
     it("replaces the default-only ? when show shortcuts is rebound", () => {
       expect(
-        rowChord({ [SHOW_SHORTCUTS_BINDING]: "Cmd+K" }, "rambla/shortcuts-dialog.toggle"),
+        rowChord({ [SHOW_SHORTCUTS_BINDING]: "Cmd+K" }, "rambla.shortcuts-dialog.toggle"),
       ).toEqual([["mod", "K"]]);
     });
 
     it("still renders close-tab as ⌘W", () => {
-      const chord = rowChord({}, "rambla/workspace.tab.close-current");
+      const chord = rowChord({}, "rambla.workspace.tab.close-current");
       expect(formatShortcut(chord?.[0] ?? [], "mac")).toBe("⌘W");
     });
 
     it("still renders the sidebar toggles as Ctrl+B and Ctrl+. on non-mac", () => {
       const sections = sectionsFor({ isMac: false, usesDesktopBindings: false });
-      const left = findRow(sections, "rambla/sidebar.toggle.left")?.chord;
-      const both = findRow(sections, "rambla/sidebar.toggle.both")?.chord;
+      const left = findRow(sections, "rambla.sidebar.toggle.left")?.chord;
+      const both = findRow(sections, "rambla.sidebar.toggle.both")?.chord;
       expect(formatShortcut(left?.[0] ?? [], "non-mac")).toBe("Ctrl+B");
       expect(formatShortcut(both?.[0] ?? [], "non-mac")).toBe("Ctrl+.");
     });
@@ -1075,9 +1076,9 @@ describe("shortcut sections", () => {
     const sections = sectionsFor({ isMac: true, usesDesktopBindings: true });
     const workspaces = sections.find((section) => section.id === "workspaces");
     const layout = sections.find((section) => section.id === "layout");
-    const openProject = findRow(sections, "rambla/project.open");
-    const cycleAgentMode = findRow(sections, "rambla/message-input.mode-cycle");
-    const showShortcuts = findRow(sections, "rambla/shortcuts-dialog.toggle");
+    const openProject = findRow(sections, "rambla.project.open");
+    const cycleAgentMode = findRow(sections, "rambla.message-input.mode-cycle");
+    const showShortcuts = findRow(sections, "rambla.shortcuts-dialog.toggle");
 
     expect(workspaces?.title).toBe("t:settings.shortcuts.sections.workspaces");
     expect(layout?.title).toBe("t:settings.shortcuts.sections.layout");
@@ -1088,11 +1089,11 @@ describe("shortcut sections", () => {
 
   it("lists given sections after core's, without rows that have no binding", () => {
     const core = createRecordingCoreRegistries();
-    core.actions.registerAction({ id: "plugin-inbox/open", title: "Open Inbox" });
-    core.actions.registerAction({ id: "plugin-inbox/refresh", title: "Refresh" });
+    core.actions.registerAction({ id: "inbox.open", title: "Open Inbox" });
+    core.actions.registerAction({ id: "inbox.refresh", title: "Refresh" });
     core.keybindings.registerBinding({
-      id: "plugin-inbox/open",
-      actionId: "plugin-inbox/open",
+      id: "inbox.open",
+      actionId: "inbox.open",
       combo: "Mod+Shift+I",
     });
     const sections = buildShortcutSections({
@@ -1104,8 +1105,8 @@ describe("shortcut sections", () => {
           id: "plugin:inbox",
           title: "Inbox",
           rows: [
-            { actionId: "plugin-inbox/open", label: "Open Inbox" },
-            { actionId: "plugin-inbox/refresh", label: "Refresh" },
+            { actionId: "inbox.open", label: "Open Inbox" },
+            { actionId: "inbox.refresh", label: "Refresh" },
           ],
         },
       ],
@@ -1114,7 +1115,7 @@ describe("shortcut sections", () => {
     expect(sections.at(-1)).toMatchObject({
       id: "plugin:inbox",
       title: "Inbox",
-      rows: [{ id: "plugin-inbox/open", label: "Open Inbox" }],
+      rows: [{ id: "inbox.open", label: "Open Inbox" }],
     });
   });
 
@@ -1124,7 +1125,7 @@ describe("shortcut sections", () => {
     const core = createRecordingCoreRegistries();
     core.keybindings.registerBinding({
       id: "sidebar-toggle-right-alt-e",
-      actionId: "rambla/sidebar.toggle.right",
+      actionId: "rambla.sidebar.toggle.right",
       combo: "Alt+E",
       when: { mac: true, commandCenter: false },
     });
@@ -1134,15 +1135,15 @@ describe("shortcut sections", () => {
       translate,
     })
       .flatMap((section) => section.rows)
-      .filter((row) => row.binding.actionId === "rambla/sidebar.toggle.right");
+      .filter((row) => row.binding.actionId === "rambla.sidebar.toggle.right");
 
     expect(rows.map((row) => row.binding.id)).toEqual([
       "sidebar-toggle-right-cmd-e-mac",
       "sidebar-toggle-right-alt-e",
     ]);
     expect(rows.map((row) => row.id)).toEqual([
-      "rambla/sidebar.toggle.right",
-      "rambla/sidebar.toggle.right#sidebar-toggle-right-alt-e",
+      "rambla.sidebar.toggle.right",
+      "rambla.sidebar.toggle.right#sidebar-toggle-right-alt-e",
     ]);
     expect(new Set(rows.map((row) => row.label)).size).toBe(1);
     core.keybindings.dispose();
@@ -1150,15 +1151,15 @@ describe("shortcut sections", () => {
 
   it("lists a row for each binding of a plugin action", () => {
     const core = createRecordingCoreRegistries();
-    core.actions.registerAction({ id: "plugin-inbox/answer", title: "Answer decision" });
+    core.actions.registerAction({ id: "inbox.answer", title: "Answer decision" });
     core.keybindings.registerBinding({
-      id: "plugin-inbox/answer",
-      actionId: "plugin-inbox/answer",
+      id: "inbox.answer",
+      actionId: "inbox.answer",
       combo: "L",
     });
     core.keybindings.registerBinding({
-      id: "plugin-inbox/answer-enter",
-      actionId: "plugin-inbox/answer",
+      id: "inbox.answer-enter",
+      actionId: "inbox.answer",
       combo: "Enter",
     });
     const sections = buildShortcutSections({
@@ -1169,7 +1170,7 @@ describe("shortcut sections", () => {
         {
           id: "plugin:inbox",
           title: "Inbox",
-          rows: [{ actionId: "plugin-inbox/answer", label: "Answer decision" }],
+          rows: [{ actionId: "inbox.answer", label: "Answer decision" }],
         },
       ],
     });
@@ -1177,10 +1178,10 @@ describe("shortcut sections", () => {
     expect(
       sections.at(-1)?.rows.map((row) => ({ id: row.id, key: row.binding.id, label: row.label })),
     ).toEqual([
-      { id: "plugin-inbox/answer", key: "plugin-inbox/answer", label: "Answer decision" },
+      { id: "inbox.answer", key: "inbox.answer", label: "Answer decision" },
       {
-        id: "plugin-inbox/answer#plugin-inbox/answer-enter",
-        key: "plugin-inbox/answer-enter",
+        id: "inbox.answer#inbox.answer-enter",
+        key: "inbox.answer-enter",
         label: "Answer decision",
       },
     ]);
@@ -1202,7 +1203,7 @@ describe("shortcut sections", () => {
     const listed = new Set(platforms.flatMap(listedRowIds));
     const bound = new Set(effectiveBindings().map((binding) => binding.actionId));
     // Confirming dictation reuses Enter while dictating; it is not a shortcut to rebind.
-    bound.delete("rambla/message-input.dictation-confirm");
+    bound.delete("rambla.message-input.dictation-confirm");
 
     expect([...bound].filter((actionId) => !listed.has(actionId))).toEqual([]);
   });
@@ -1212,19 +1213,19 @@ describe("shortcut sections", () => {
 
     expect(sections[0]?.id).toBe("general");
     expect(sections[0]?.rows.slice(0, 2).map((row) => row.id)).toEqual([
-      "rambla/command-center.toggle",
-      "rambla/command-center.files",
+      "rambla.command-center.toggle",
+      "rambla.command-center.files",
     ]);
   });
 
   it("reuses the project-picker binding ids for rebindable file search", () => {
     const macRow = findRow(
       sectionsFor({ isMac: true, usesDesktopBindings: true }),
-      "rambla/command-center.files",
+      "rambla.command-center.files",
     );
     const nonMacRow = findRow(
       sectionsFor({ isMac: false, usesDesktopBindings: true }),
-      "rambla/command-center.files",
+      "rambla.command-center.files",
     );
     expect(macRow?.binding.id).toBe("workspace-project-pick-cmd-p-mac");
     expect(nonMacRow?.binding.id).toBe("workspace-project-pick-ctrl-p-non-mac");
@@ -1331,7 +1332,7 @@ describe("unassigned shortcuts", () => {
       };
 
       expect(resolveShortcut({ event, context: desktopNonMac, overrides }).match?.action).toBe(
-        "rambla/sidebar.toggle.left",
+        "rambla.sidebar.toggle.left",
       );
     });
 
@@ -1343,7 +1344,7 @@ describe("unassigned shortcuts", () => {
         "sidebar-toggle-left-ctrl-period-non-mac": combo!,
       };
       expect(resolveShortcut({ event, context: desktopNonMac, overrides }).match?.action).toBe(
-        "rambla/sidebar.toggle.left",
+        "rambla.sidebar.toggle.left",
       );
     });
 
@@ -1354,7 +1355,7 @@ describe("unassigned shortcuts", () => {
         expectShortcutResolution({
           event,
           context: desktopNonMac,
-          action: "rambla/sidebar.toggle.left",
+          action: "rambla.sidebar.toggle.left",
         });
         const combo = keyboardEventToComboString(event as KeyboardEvent);
         expect(combo).toBe("Ctrl+B");
@@ -1366,7 +1367,7 @@ describe("unassigned shortcuts", () => {
               "sidebar-toggle-left-ctrl-period-non-mac": combo!,
             },
           }).match?.action,
-        ).toBe("rambla/sidebar.toggle.left");
+        ).toBe("rambla.sidebar.toggle.left");
       },
     );
 
@@ -1396,7 +1397,7 @@ describe("unassigned shortcuts", () => {
       expect(
         resolveShortcut({ event, context: { isMac: true, usesDesktopBindings: true }, overrides })
           .match?.action,
-      ).toBe("rambla/sidebar.toggle.left");
+      ).toBe("rambla.sidebar.toggle.left");
       expect(
         resolveShortcut({
           event: { key: "x", code: "KeyB", metaKey: true },
@@ -1432,8 +1433,8 @@ describe("unassigned shortcuts", () => {
         overrides,
       });
 
-      expect(reopenResult.match?.action).toBe("rambla/workspace.tab.reopen-closed");
-      expect(terminalResult.match?.action).toBe("rambla/workspace.terminal.new");
+      expect(reopenResult.match?.action).toBe("rambla.workspace.tab.reopen-closed");
+      expect(terminalResult.match?.action).toBe("rambla.workspace.terminal.new");
     });
 
     it("restores the default when the override is removed", () => {
@@ -1445,7 +1446,7 @@ describe("unassigned shortcuts", () => {
         overrides,
       });
 
-      expect(result.match?.action).toBe("rambla/workspace.tab.menu.open");
+      expect(result.match?.action).toBe("rambla.workspace.tab.menu.open");
     });
 
     it("treats a stored empty combo as unassigned too", () => {
@@ -1469,7 +1470,7 @@ describe("unassigned shortcuts", () => {
           context: desktopNonMac,
           overrides,
         }).match?.action,
-      ).toBe("rambla/workspace.tab.menu.open");
+      ).toBe("rambla.workspace.tab.menu.open");
       expect(
         resolveShortcut({
           event: { key: "t", code: "KeyT", ctrlKey: true },
@@ -1489,12 +1490,12 @@ describe("unassigned shortcuts", () => {
         overrides,
       });
 
-      expect(result.match?.action).toBe("rambla/workspace.tab.menu.open");
+      expect(result.match?.action).toBe("rambla.workspace.tab.menu.open");
     });
   });
 
   describe("displayKeysFor", () => {
-    const TAB_MENU = "rambla/workspace.tab.menu.open";
+    const TAB_MENU = "rambla.workspace.tab.menu.open";
 
     // `ctrl`, not `mod`: these keys are derived from the non-mac binding's
     // `combo: "Ctrl+T"`. `formatShortcut` labels both tokens "Ctrl" off mac.
@@ -1528,12 +1529,12 @@ describe("unassigned shortcuts", () => {
     });
 
     it("returns null for an action with no binding on this platform", () => {
-      expect(displayKeys("rambla/message-input.send", {}, desktopNonMac)).toBeNull();
+      expect(displayKeys("rambla.message-input.send", {}, desktopNonMac)).toBeNull();
     });
   });
 
   describe("rows", () => {
-    const TAB_MENU = "rambla/workspace.tab.menu.open";
+    const TAB_MENU = "rambla.workspace.tab.menu.open";
 
     /** The shipped table with one binding standing in for one authored as `combo: ""`. */
     function withoutDefaultCombo(bindingId: string): EffectiveKeybinding[] {
@@ -1563,10 +1564,10 @@ describe("unassigned shortcuts", () => {
     it("advertises Cmd+Shift+brackets for tab navigation on macOS desktop", () => {
       const desktopMac = { isMac: true, usesDesktopBindings: true };
 
-      expect(displayKeys("rambla/workspace.tab.previous", {}, desktopMac)).toEqual([
+      expect(displayKeys("rambla.workspace.tab.previous", {}, desktopMac)).toEqual([
         ["mod", "shift", "["],
       ]);
-      expect(displayKeys("rambla/workspace.tab.next", {}, desktopMac)).toEqual([
+      expect(displayKeys("rambla.workspace.tab.next", {}, desktopMac)).toEqual([
         ["mod", "shift", "]"],
       ]);
     });
@@ -1598,10 +1599,10 @@ describe("unassigned shortcuts", () => {
 describe("direct new-tab target shortcuts", () => {
   const desktopNonMac = { isMac: false, usesDesktopBindings: true };
   const targetCases = [
-    ["a", "KeyA", "rambla/workspace.tab.target.agent"],
-    ["b", "KeyB", "rambla/workspace.tab.target.browser"],
-    ["g", "KeyG", "rambla/workspace.tab.target.changes"],
-    ["e", "KeyE", "rambla/workspace.tab.target.files"],
+    ["a", "KeyA", "rambla.workspace.tab.target.agent"],
+    ["b", "KeyB", "rambla.workspace.tab.target.browser"],
+    ["g", "KeyG", "rambla.workspace.tab.target.changes"],
+    ["e", "KeyE", "rambla.workspace.tab.target.files"],
   ] as const;
 
   it("leaves bare letters to the open menu", () => {
@@ -1646,9 +1647,9 @@ describe("direct new-tab target shortcuts", () => {
       overrides,
     });
 
-    expect(rebound.match?.action).toBe("rambla/workspace.tab.target.agent");
+    expect(rebound.match?.action).toBe("rambla.workspace.tab.target.agent");
     expect(original.match).toBeNull();
-    expect(displayKeys("rambla/workspace.tab.target.agent", overrides, desktopNonMac)).toEqual([
+    expect(displayKeys("rambla.workspace.tab.target.agent", overrides, desktopNonMac)).toEqual([
       ["ctrl", "shift", "H"],
     ]);
   });
@@ -1664,8 +1665,8 @@ describe("number-group shortcut capture", () => {
   const tabBindingId = "workspace-tab-navigate-index-cmd-alt-digit-mac-desktop";
   const showShortcutsBindingId = "shortcuts-dialog-toggle-question-mark";
   it.each([
-    { id: tabBindingId, action: "rambla/workspace.tab.navigate.index" },
-    { id: "workspace-navigate-index-cmd-digit-mac", action: "rambla/workspace.navigate.index" },
+    { id: tabBindingId, action: "rambla.workspace.tab.navigate.index" },
+    { id: "workspace-navigate-index-cmd-digit-mac", action: "rambla.workspace.navigate.index" },
   ])("captures Ctrl+1 as the entire number group for $action", ({ id, action }) => {
     const combo = normalizeCapturedCombo(bindingWithId(id), "Ctrl+1");
     expect(combo).toBe("Ctrl+Digit");
@@ -1704,7 +1705,7 @@ describe("shortcut capture completion", () => {
   );
   it("covers both index actions", () => {
     expect(new Set(indexBindings.map((binding) => binding.actionId))).toEqual(
-      new Set(["rambla/workspace.navigate.index", "rambla/workspace.tab.navigate.index"]),
+      new Set(["rambla.workspace.navigate.index", "rambla.workspace.tab.navigate.index"]),
     );
   });
   it.each(indexBindings)("requires a final 1–9 number for $id", (binding) => {
@@ -1734,12 +1735,12 @@ describe("fast workspace switcher shortcuts", () => {
       expectShortcutResolution({
         event: { key: "Tab", code: "Tab", ctrlKey: true },
         context: { ...context, focusScope },
-        action: "rambla/workspace.switcher.next",
+        action: "rambla.workspace.switcher.next",
       });
       expectShortcutResolution({
         event: { key: "Tab", code: "Tab", ctrlKey: true, shiftKey: true },
         context: { ...context, focusScope },
-        action: "rambla/workspace.switcher.previous",
+        action: "rambla.workspace.switcher.previous",
       });
     }
     expectNoShortcutResolution({
@@ -1759,12 +1760,12 @@ describe("fast workspace switcher shortcuts", () => {
     expectShortcutResolution({
       event: { key: "`", code: "Backquote", altKey: true },
       context: { ...context, focusScope: "terminal" },
-      action: "rambla/workspace.switcher.next",
+      action: "rambla.workspace.switcher.next",
     });
     expectShortcutResolution({
       event: { key: "~", code: "Backquote", altKey: true, shiftKey: true },
       context: { ...context, focusScope: "other" },
-      action: "rambla/workspace.switcher.previous",
+      action: "rambla.workspace.switcher.previous",
     });
   });
 
@@ -1842,12 +1843,12 @@ describe("tab recovery and terminal shortcuts", () => {
     expectShortcutResolution({
       event: { key: "T", code: "KeyT", metaKey: true, shiftKey: true },
       context: { isMac: true, usesDesktopBindings: true, focusScope: "other" },
-      action: "rambla/workspace.tab.reopen-closed",
+      action: "rambla.workspace.tab.reopen-closed",
     });
     expectShortcutResolution({
       event: { key: "T", code: "KeyT", ctrlKey: true, shiftKey: true },
       context: { isMac: false, usesDesktopBindings: true, focusScope: "other" },
-      action: "rambla/workspace.tab.reopen-closed",
+      action: "rambla.workspace.tab.reopen-closed",
     });
     expectNoShortcutResolution({
       event: { key: "T", code: "KeyT", ctrlKey: true, shiftKey: true },
@@ -1856,12 +1857,12 @@ describe("tab recovery and terminal shortcuts", () => {
     expectShortcutResolution({
       event: { key: "T", code: "KeyT", altKey: true, shiftKey: true },
       context: { isMac: true, usesDesktopBindings: false, focusScope: "other" },
-      action: "rambla/workspace.tab.reopen-closed",
+      action: "rambla.workspace.tab.reopen-closed",
     });
     expectShortcutResolution({
       event: { key: "T", code: "KeyT", altKey: true, shiftKey: true },
       context: { isMac: false, usesDesktopBindings: false, focusScope: "other" },
-      action: "rambla/workspace.tab.reopen-closed",
+      action: "rambla.workspace.tab.reopen-closed",
     });
   });
 
@@ -1874,7 +1875,7 @@ describe("tab recovery and terminal shortcuts", () => {
       expectShortcutResolution({
         event: { key: "j", code: "KeyJ", metaKey: true },
         context,
-        action: "rambla/workspace.terminal.new",
+        action: "rambla.workspace.terminal.new",
       });
     }
     for (const context of [
@@ -1884,7 +1885,7 @@ describe("tab recovery and terminal shortcuts", () => {
       expectShortcutResolution({
         event: { key: "j", code: "KeyJ", ctrlKey: true },
         context,
-        action: "rambla/workspace.terminal.new",
+        action: "rambla.workspace.terminal.new",
       });
     }
     expectNoShortcutResolution({
@@ -1898,8 +1899,8 @@ describe("tab recovery and terminal shortcuts", () => {
 
     const macDesktop = { isMac: true, usesDesktopBindings: true };
     const nonMacDesktop = { isMac: false, usesDesktopBindings: true };
-    expect(displayKeys("rambla/workspace.terminal.new", {}, macDesktop)).toEqual([["mod", "J"]]);
-    expect(displayKeys("rambla/workspace.terminal.new", {}, nonMacDesktop)).toEqual([
+    expect(displayKeys("rambla.workspace.terminal.new", {}, macDesktop)).toEqual([["mod", "J"]]);
+    expect(displayKeys("rambla.workspace.terminal.new", {}, nonMacDesktop)).toEqual([
       ["ctrl", "J"],
     ]);
 
@@ -1909,7 +1910,7 @@ describe("tab recovery and terminal shortcuts", () => {
     ] as const) {
       const terminalRows = sectionsFor(platform)
         .flatMap((section) => section.rows)
-        .filter((row) => row.binding.actionId === "rambla/workspace.terminal.new");
+        .filter((row) => row.binding.actionId === "rambla.workspace.terminal.new");
       expect(terminalRows).toHaveLength(1);
       expect(terminalRows[0]?.chord).toEqual(expectedChord);
     }
@@ -1927,12 +1928,12 @@ describe("tab recovery and terminal shortcuts", () => {
       expectShortcutResolution({
         event: { key: "~", code: "Backquote", ctrlKey: true, shiftKey: true },
         context,
-        action: "rambla/workspace.terminal.new",
+        action: "rambla.workspace.terminal.new",
       });
       expectShortcutResolution({
         event: { key: "`", code: "Backquote", ctrlKey: true },
         context,
-        action: "rambla/workspace.terminal.new",
+        action: "rambla.workspace.terminal.new",
       });
     }
   });
@@ -1941,16 +1942,16 @@ describe("tab recovery and terminal shortcuts", () => {
     expectShortcutResolution({
       event: { key: "e", code: "KeyE", metaKey: true },
       context: { isMac: true, usesDesktopBindings: true, focusScope: "other" },
-      action: "rambla/sidebar.toggle.right",
+      action: "rambla.sidebar.toggle.right",
     });
     expectShortcutResolution({
       event: { key: "e", code: "KeyE", ctrlKey: true },
       context: { isMac: false, usesDesktopBindings: true, focusScope: "other" },
-      action: "rambla/sidebar.toggle.right",
+      action: "rambla.sidebar.toggle.right",
     });
     const rows = sectionsFor({ isMac: false, usesDesktopBindings: true })
       .flatMap((section) => section.rows)
-      .filter((row) => row.binding.actionId === "rambla/sidebar.toggle.right");
+      .filter((row) => row.binding.actionId === "rambla.sidebar.toggle.right");
     expect(rows.map((row) => row.binding.id)).toEqual(["sidebar-toggle-right-ctrl-e-non-mac"]);
   });
 
@@ -1984,13 +1985,13 @@ describe("tab recovery and terminal shortcuts", () => {
         keyboardInput({ key: "`", code: "Backquote", ctrlKey: true }),
         nonMacOther,
       ).binding?.actionId,
-    ).toBe("rambla/command-center.toggle");
+    ).toBe("rambla.command-center.toggle");
     expect(
       core.keybindings.dispatchKeyDown(
         keyboardInput({ key: "~", code: "Backquote", ctrlKey: true, shiftKey: true }),
         nonMacOther,
       ).binding?.actionId,
-    ).toBe("rambla/theme.cycle");
+    ).toBe("rambla.theme.cycle");
     core.keybindings.dispose();
   });
 
@@ -2004,14 +2005,14 @@ describe("tab recovery and terminal shortcuts", () => {
         context: { isMac: true, usesDesktopBindings: true },
         overrides: macOverrides,
       }).match?.action,
-    ).toBe("rambla/workspace.terminal.new");
+    ).toBe("rambla.workspace.terminal.new");
     expect(
       resolveShortcut({
         event: { key: "y", code: "KeyY", ctrlKey: true, altKey: true },
         context: { isMac: false, usesDesktopBindings: true, focusScope: "terminal" },
         overrides: nonMacOverrides,
       }).match?.action,
-    ).toBe("rambla/workspace.terminal.new");
+    ).toBe("rambla.workspace.terminal.new");
     // Unrelated saved overrides keep their terminal exclusion so shells retain Ctrl+R.
     expect(
       resolveShortcut({
@@ -2026,7 +2027,7 @@ describe("tab recovery and terminal shortcuts", () => {
         context: { isMac: false, usesDesktopBindings: true },
         overrides: nonMacOverrides,
       }).match?.action,
-    ).toBe("rambla/workspace.terminal.new");
+    ).toBe("rambla.workspace.terminal.new");
 
     for (const event of [
       { key: "~", code: "Backquote", ctrlKey: true, shiftKey: true },
@@ -2046,7 +2047,7 @@ describe("tab recovery and terminal shortcuts", () => {
           context: { isMac: false, usesDesktopBindings: true },
           overrides: macOverrides,
         }).match?.action,
-      ).toBe("rambla/workspace.terminal.new");
+      ).toBe("rambla.workspace.terminal.new");
       expect(
         resolveShortcut({
           event,
@@ -2069,12 +2070,41 @@ describe("tab recovery and terminal shortcuts", () => {
     const tabsSection = sections.find((section) => section.id === "tabs-panes");
     expect(tabsSection).toBeDefined();
     const rowIds = tabsSection!.rows.map((row) => row.id);
-    const closeIndex = rowIds.indexOf("rambla/workspace.tab.close-current");
-    const reopenIndex = rowIds.indexOf("rambla/workspace.tab.reopen-closed");
+    const closeIndex = rowIds.indexOf("rambla.workspace.tab.close-current");
+    const reopenIndex = rowIds.indexOf("rambla.workspace.tab.reopen-closed");
     expect(closeIndex).toBeGreaterThanOrEqual(0);
     expect(reopenIndex).toBe(closeIndex + 1);
-    const reopenRow = findRow(sections, "rambla/workspace.tab.reopen-closed");
+    const reopenRow = findRow(sections, "rambla.workspace.tab.reopen-closed");
     expect(reopenRow?.label).toBe("t:settings.shortcuts.help.reopenClosedTab");
     expect(reopenRow?.chord).toEqual([["mod", "shift", "T"]]);
+  });
+});
+
+describe("git actions", () => {
+  const platform: DisplayPlatform = { isMac: true, usesDesktopBindings: true };
+
+  it("registers each one with a Git shortcut row that ships unassigned", () => {
+    const core = createRecordingCoreRegistries();
+    const registered = new Map(core.actions.listActions().map((action) => [action.id, action]));
+    const git = sectionsFor(platform).find((section) => section.id === "git");
+
+    expect(GIT_COMMANDS.filter(({ id }) => registered.get(id)?.context !== "workspace")).toEqual(
+      [],
+    );
+    expect(git?.rows.map((row) => row.id)).toEqual(GIT_COMMANDS.map(({ id }) => id));
+    expect(git?.rows.filter((row) => row.chord !== null)).toEqual([]);
+    core.keybindings.dispose();
+  });
+
+  it("runs a Git action from the keys the user gives it", () => {
+    const keys = createKeys({ "git-fetch": "Ctrl+Shift+Y" });
+
+    const pressed = keys.press(
+      { key: "Y", code: "KeyY", ctrlKey: true, shiftKey: true },
+      { isMac: false },
+    );
+
+    expect(pressed.match?.action).toBe("rambla.git.fetch");
+    keys.dispose();
   });
 });

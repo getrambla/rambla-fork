@@ -895,8 +895,8 @@ export function SidebarFooter({
   handleOpenHostSettings: (serverId: string) => void;
   onBeforeNavigate?: () => void;
 }) {
-  const newAgentKeys = useShortcutKeys("rambla/project.open");
-  const settingsKeys = useShortcutKeys("rambla/settings.toggle");
+  const newAgentKeys = useShortcutKeys("rambla.project.open");
+  const settingsKeys = useShortcutKeys("rambla.settings.toggle");
   const geometry = useLeadingRegionLayout();
   const toolbarStyle = useToolbarStyle();
   const isPill = toolbarStyle === "pill";

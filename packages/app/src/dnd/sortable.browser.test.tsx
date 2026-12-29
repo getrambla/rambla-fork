@@ -1086,7 +1086,7 @@ describe("SortableList browser behavior", () => {
         setItems(next);
       }, []);
       useOverlayKeyHandler({
-        name: "rambla/dialog",
+        name: "rambla.dialog",
         keys: ["Escape"],
         active: withModal,
         layer: OVERLAY_Z.modal,

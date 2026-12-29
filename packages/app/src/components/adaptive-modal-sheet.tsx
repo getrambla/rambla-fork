@@ -1086,7 +1086,7 @@ function AdaptiveModalSheetPresentation({
     [keyboard?.keys],
   );
   const overlayHandle = useOverlayRegistration({
-    name: "rambla/dialog",
+    name: "rambla.dialog",
     keys: overlayKeys,
     active: visible,
     layer: modalLayer,

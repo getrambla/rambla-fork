@@ -1,6 +1,6 @@
 // Bundles @getrambla/cli into thin ESM entrypoints plus lazy code-split command chunks.
-// Keeps @getrambla/server/daemon-files bundled for zero-Zod thin RPC startup while leaving
-// @getrambla/server and its heavy subpaths external so daemon spawning and heavy commands
+// Keeps @getrambla/server's thin subpaths (daemon-files, compile-cache) bundled for cheap startup
+// while leaving @getrambla/server and its heavy subpaths external so daemon spawning and heavy commands
 // resolve from the installed @getrambla/server package.
 
 import { readFile, rm } from "node:fs/promises";
@@ -11,11 +11,17 @@ import { build } from "esbuild";
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 const defaultOutDir = path.join(packageRoot, "dist");
 
-const externalServerExceptDaemonFiles = {
-  name: "external-server-except-daemon-files",
+const BUNDLED_SERVER_SUBPATHS = new Set([
+  "@getrambla/server/daemon-files",
+  "@getrambla/server/compile-cache",
+]);
+
+// Exported so the startup boundary test analyzes the same graph the build ships.
+export const externalServerExceptThinSubpaths = {
+  name: "external-server-except-thin-subpaths",
   setup(buildContext) {
     buildContext.onResolve({ filter: /^@getrambla\/server(\/.*)?$/ }, (args) => {
-      if (args.path === "@getrambla/server/daemon-files") {
+      if (BUNDLED_SERVER_SUBPATHS.has(args.path)) {
         return null;
       }
       return { path: args.path, external: true };
@@ -59,7 +65,7 @@ export async function buildCli(options = {}) {
       "bufferutil",
       "utf-8-validate",
     ],
-    plugins: [externalServerExceptDaemonFiles],
+    plugins: [externalServerExceptThinSubpaths],
     // Bundled CommonJS dependencies (`commander`, `ws`) call require() for Node built-ins.
     banner: {
       js: 'import { createRequire as __ramblaCliCreateRequire } from "node:module"; const require = __ramblaCliCreateRequire(import.meta.url);',

@@ -76,11 +76,11 @@ function LauncherShortcut({ actionId }: { actionId: string }): ReactElement | nu
 }
 
 const NEW_TAB_PANEL_ACTIONS = [
-  "rambla/workspace.tab.target.agent",
-  "rambla/workspace.terminal.new",
-  "rambla/workspace.tab.target.browser",
-  "rambla/workspace.tab.target.changes",
-  "rambla/workspace.tab.target.files",
+  "rambla.workspace.tab.target.agent",
+  "rambla.workspace.terminal.new",
+  "rambla.workspace.tab.target.browser",
+  "rambla.workspace.tab.target.changes",
+  "rambla.workspace.tab.target.files",
 ] as const;
 
 function launcherForAction(
@@ -88,15 +88,15 @@ function launcherForAction(
   itemsById: ReadonlyMap<string, WorkspaceTabLaunchItem>,
 ): WorkspaceTabLaunchItem | undefined {
   switch (actionId) {
-    case "rambla/workspace.tab.target.agent":
+    case "rambla.workspace.tab.target.agent":
       return itemsById.get("agent");
-    case "rambla/workspace.terminal.new":
+    case "rambla.workspace.terminal.new":
       return itemsById.get("terminal");
-    case "rambla/workspace.tab.target.browser":
+    case "rambla.workspace.tab.target.browser":
       return itemsById.get("browser");
-    case "rambla/workspace.tab.target.changes":
+    case "rambla.workspace.tab.target.changes":
       return itemsById.get("changes") ?? itemsById.get("diff");
-    case "rambla/workspace.tab.target.files":
+    case "rambla.workspace.tab.target.files":
       return itemsById.get("files");
     default:
       return undefined;
@@ -367,7 +367,7 @@ const NewTabPanel = memo(function NewTabPanel(): ReactElement {
 
   // The panel stands in for the tab it will replace, so its launchers take the
   // new-tab keys ahead of the workspace while it holds the pane's focus.
-  const actionScope = useActionScope("rambla/new-tab", { active: handlesWorkspaceShortcuts });
+  const actionScope = useActionScope("rambla.new-tab", { active: handlesWorkspaceShortcuts });
   useActionHandler(
     NEW_TAB_PANEL_ACTIONS,
     ({ actionId }) => {

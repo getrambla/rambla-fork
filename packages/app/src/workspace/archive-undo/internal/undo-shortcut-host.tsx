@@ -8,7 +8,7 @@ import { hasUndoableWorkspaceArchive, undoLatestWorkspaceArchive } from "./undo-
  */
 export function WorkspaceArchiveUndoShortcutHost(): null {
   useActionHandler(
-    "rambla/workspace.archive.undo",
+    "rambla.workspace.archive.undo",
     () => (undoLatestWorkspaceArchive() ? undefined : { handled: false }),
     { enabled: hasUndoableWorkspaceArchive },
   );

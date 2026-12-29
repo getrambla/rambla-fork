@@ -19,6 +19,6 @@ export function useWorkspaceNewTabKeyboardAction({
   const createNewTab = useCallback(() => {
     commands.tabs.openNewTab({ paneId });
   }, [commands, paneId]);
-  const actionScope = useActionScope("rambla/workspace-pane", { active: ownsKeyboardShortcuts });
-  useActionHandler("rambla/workspace.tab.menu.open", createNewTab, { scope: actionScope });
+  const actionScope = useActionScope("rambla.workspace-pane", { active: ownsKeyboardShortcuts });
+  useActionHandler("rambla.workspace.tab.menu.open", createNewTab, { scope: actionScope });
 }
