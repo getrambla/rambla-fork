@@ -116,3 +116,7 @@ Thanks to everyone who used Rambla this year, filed bug reports, opened pull req
 And thanks to my wife for her immense patience :)
 
 Looking forward to building a lot more in 2027.
+
+---
+
+Join the discussion on [Hacker News](https://news.ycombinator.com/item?id=51103908).
