@@ -14,6 +14,9 @@ module.exports = {
   ),
   project: { desktop: {} },
   dependencies: {
+    "@rambla/gpui-code-editor": {
+      root: path.resolve(__dirname, "../../rambla-code-editor"),
+    },
     "@rambla/gpui-ghostty-terminal": {
       root: path.resolve(__dirname, "../../rambla-ghostty-terminal"),
     },

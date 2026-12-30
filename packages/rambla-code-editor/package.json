@@ -1,0 +1,11 @@
+{
+  "name": "@rambla/gpui-code-editor",
+  "version": "0.1.0",
+  "private": true,
+  "main": "src/index.ts",
+  "codegenConfig": {
+    "name": "RamblaCodeEditorSpec",
+    "type": "all",
+    "jsSrcsDir": "src"
+  }
+}
