@@ -91,6 +91,7 @@ function row(
 ): SubagentRow {
   return {
     kind: "rambla",
+    hasBusyDescendant: false,
     address: { serverId, agentId: id },
     id,
     provider: "claude",

@@ -5,6 +5,7 @@ import type { RamblaSubagentRow, ProviderSubagentRow } from "./select";
 function rambla(id: string, status: RamblaSubagentRow["status"] = "idle"): RamblaSubagentRow {
   return {
     kind: "rambla",
+    hasBusyDescendant: false,
     address: { serverId: "server-1", agentId: id },
     id,
     provider: "codex",
@@ -49,6 +50,7 @@ function managed(
     status,
     parentAgentId: "parent",
     archivedAt: null,
+    hasBusyDescendant: false,
     ...overrides,
   };
 }
@@ -641,44 +643,47 @@ describe("closed managed subagents", () => {
   });
 });
 
-it("keeps a child that waits on agents it started out of Archive finished, then rechecks before archiving", async () => {
-  const awaiting = { ...rambla("awaiting"), waitingOn: 1 };
-  const current = new Map([
-    ["awaiting", managed("awaiting", "idle", { waitingOn: 1 })],
-    ["done", managed("done")],
-  ]);
-  const archive = createArchiveFinishedSubagents([awaiting, rambla("done")], {
-    parentAgentId: "parent",
-    getManagedSubagent: ({ agentId }) => current.get(agentId),
-    archiveManagedSubagentsBatch: () => undefined,
-    whenManagedSubagentSettled: async () => undefined,
-    archiveProviderSubagents: async () => ({
-      archivedIds: [],
-      skippedIds: [],
-      dismissedIds: [],
-      failures: [],
-    }),
-  });
+it.each([{ waitingOn: 1 }, { hasBusyDescendant: true }])(
+  "excludes pending work %o and rechecks before archiving",
+  async (pending) => {
+    const awaiting = { ...rambla("awaiting"), ...pending };
+    const current = new Map([
+      ["awaiting", managed("awaiting", "idle", pending)],
+      ["done", managed("done")],
+    ]);
+    const archive = createArchiveFinishedSubagents([awaiting, rambla("done")], {
+      parentAgentId: "parent",
+      getManagedSubagent: ({ agentId }) => current.get(agentId),
+      archiveManagedSubagentsBatch: () => undefined,
+      whenManagedSubagentSettled: async () => undefined,
+      archiveProviderSubagents: async () => ({
+        archivedIds: [],
+        skippedIds: [],
+        dismissedIds: [],
+        failures: [],
+      }),
+    });
 
-  expect(archive.getState().eligibleCount).toBe(1);
+    expect(archive.getState().eligibleCount).toBe(1);
 
-  const stale = createArchiveFinishedSubagents([rambla("done")], {
-    parentAgentId: "parent",
-    getManagedSubagent: () => managed("done", "idle", { waitingOn: 2 }),
-    archiveManagedSubagentsBatch: () => undefined,
-    whenManagedSubagentSettled: async () => undefined,
-    archiveProviderSubagents: async () => ({
-      archivedIds: [],
-      skippedIds: [],
-      dismissedIds: [],
-      failures: [],
-    }),
-  });
-  expect(await stale.archiveFinished()).toMatchObject({
-    archivedRamblaIds: [],
-    skippedRamblaIds: ["done"],
-  });
-});
+    const stale = createArchiveFinishedSubagents([rambla("done")], {
+      parentAgentId: "parent",
+      getManagedSubagent: () => managed("done", "idle", pending),
+      archiveManagedSubagentsBatch: () => undefined,
+      whenManagedSubagentSettled: async () => undefined,
+      archiveProviderSubagents: async () => ({
+        archivedIds: [],
+        skippedIds: [],
+        dismissedIds: [],
+        failures: [],
+      }),
+    });
+    expect(await stale.archiveFinished()).toMatchObject({
+      archivedRamblaIds: [],
+      skippedRamblaIds: ["done"],
+    });
+  },
+);
 
 it("excludes live background work and rechecks it before dispatching batch archive", async () => {
   const active = { ...rambla("active"), backgroundWork: { count: 1 } };

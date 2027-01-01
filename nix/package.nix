@@ -145,7 +145,8 @@ buildNpmPackage rec {
     # Keep Rambla's runtime mode separate from NODE_ENV, which belongs to spawned agents.
     makeWrapper ${nodejs}/bin/node $out/bin/rambla-server \
       --add-flags "$out/lib/rambla/packages/server/dist/scripts/supervisor-entrypoint.js" \
-      --set RAMBLA_NODE_ENV production
+      --set RAMBLA_NODE_ENV production \
+      --set-default RAMBLA_CLI "$out/bin/rambla"
 
     # Create wrapper for the CLI
     makeWrapper ${nodejs}/bin/node $out/bin/rambla \

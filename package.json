@@ -1,6 +1,6 @@
 {
   "name": "rambla",
-  "version": "0.23.1",
+  "version": "0.23.2",
   "private": true,
   "description": "Rambla: voice-controlled development environment for local AI coding agents",
   "keywords": [
@@ -113,7 +113,7 @@
     "version:all:beta:major": "node scripts/set-release-version.mjs --mode beta-major",
     "version:all:beta:next": "node scripts/set-release-version.mjs --mode beta-next",
     "version:all:promote": "node scripts/set-release-version.mjs --mode promote",
-    "release:check": "npm run release:prepare && npm run typecheck --workspace=@getrambla/highlight && npm run typecheck --workspace=@getrambla/relay && npm run typecheck --workspace=@getrambla/protocol && npm run build:client:clean && npm run typecheck --workspace=@getrambla/client && npm run typecheck --workspace=@getrambla/plugin && npm run build:server:clean && npm run typecheck --workspace=@getrambla/server && npm run typecheck --workspace=@getrambla/cli && npm pack --dry-run --workspace=@getrambla/highlight && npm pack --dry-run --workspace=@getrambla/relay && npm pack --dry-run --workspace=@getrambla/protocol && npm pack --dry-run --workspace=@getrambla/client && npm pack --dry-run --workspace=@getrambla/plugin && npm pack --dry-run --workspace=@getrambla/server && npm pack --dry-run --workspace=@getrambla/cli",
+    "release:check": "npm run release:prepare && node --test scripts/published-package-deps.test.mjs && npm run typecheck --workspace=@getrambla/highlight && npm run typecheck --workspace=@getrambla/relay && npm run typecheck --workspace=@getrambla/protocol && npm run build:client:clean && npm run typecheck --workspace=@getrambla/client && npm run typecheck --workspace=@getrambla/plugin && npm run build:server:clean && npm run typecheck --workspace=@getrambla/server && npm run typecheck --workspace=@getrambla/cli && npm pack --dry-run --workspace=@getrambla/highlight && npm pack --dry-run --workspace=@getrambla/relay && npm pack --dry-run --workspace=@getrambla/protocol && npm pack --dry-run --workspace=@getrambla/client && npm pack --dry-run --workspace=@getrambla/plugin && npm pack --dry-run --workspace=@getrambla/server && npm pack --dry-run --workspace=@getrambla/cli",
     "release:prep:patch": "npm run release:check && npm run version:all:patch",
     "release:prep:minor": "npm run release:check && npm run version:all:minor",
     "release:prep:major": "npm run release:check && npm run version:all:major",

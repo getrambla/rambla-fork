@@ -882,14 +882,20 @@ it("does not surface fire-and-forget send timeouts as unhandled rejections", asy
 
 it("injects terminal id and Rambla CLI PATH without legacy hook env vars", async () => {
   const cwd = createTrackedTempDir("worker-terminal-manager-activity-env-");
-  const envPath = join(cwd, "activity-env.json");
-  manager = await startRealWorkerManager();
+  const cliDir = createTrackedTempDir("worker-terminal-manager-cli-bin-");
+  const cliExecutable = join(cliDir, process.platform === "win32" ? "rambla.cmd" : "rambla");
+  writeFileSync(cliExecutable, "");
+  const previousRamblaCli = process.env.RAMBLA_CLI;
+  process.env.RAMBLA_CLI = cliExecutable;
+  try {
+    const envPath = join(cwd, "activity-env.json");
+    manager = await startRealWorkerManager();
 
-  const session = trackTerminal(
-    await manager.createTerminal({
-      workspaceId: "ws-test",
-      cwd,
-      ...nodeTerminalCommand(`
+    const session = trackTerminal(
+      await manager.createTerminal({
+        workspaceId: "ws-test",
+        cwd,
+        ...nodeTerminalCommand(`
         const { writeFileSync, renameSync } = require("node:fs");
         const envPath = ${JSON.stringify(envPath)};
         const pendingPath = envPath + ".tmp";
@@ -907,28 +913,35 @@ it("injects terminal id and Rambla CLI PATH without legacy hook env vars", async
         renameSync(pendingPath, envPath);
         setInterval(() => {}, 1000);
       `),
-    }),
-  );
+      }),
+    );
 
-  await waitForCondition(() => existsSync(envPath), 10000);
+    await waitForCondition(() => existsSync(envPath), 10000);
 
-  const env = JSON.parse(readFileSync(envPath, "utf8")) as {
-    terminalId?: string;
-    token?: string;
-    url?: string;
-    hookCli?: string;
-    path?: string;
-  };
-  const ramblaCliBinDir = resolveRamblaCliBinDir();
-  const ramblaCliPath = resolveRamblaCliExecutablePath();
-  expect(ramblaCliBinDir).not.toBeNull();
-  expect(ramblaCliPath).not.toBeNull();
-  expect(env.terminalId).toBe(session.id);
-  expect(env.token).toBeUndefined();
-  expect(env.url).toBeUndefined();
-  expect(env.hookCli).toBeUndefined();
-  await expect(manager.setTerminalActivity(session.id, "attention")).resolves.toBe(true);
-  expect(env.path?.split(delimiter)[0]).toBe(ramblaCliBinDir);
+    const env = JSON.parse(readFileSync(envPath, "utf8")) as {
+      terminalId?: string;
+      token?: string;
+      url?: string;
+      hookCli?: string;
+      path?: string;
+    };
+    const ramblaCliBinDir = resolveRamblaCliBinDir();
+    const ramblaCliPath = resolveRamblaCliExecutablePath();
+    expect(ramblaCliBinDir).toBe(cliDir);
+    expect(ramblaCliPath).toBe(cliExecutable);
+    expect(env.terminalId).toBe(session.id);
+    expect(env.token).toBeUndefined();
+    expect(env.url).toBeUndefined();
+    expect(env.hookCli).toBeUndefined();
+    await expect(manager.setTerminalActivity(session.id, "attention")).resolves.toBe(true);
+    expect(env.path?.split(delimiter)[0]).toBe(ramblaCliBinDir);
+  } finally {
+    if (previousRamblaCli === undefined) {
+      delete process.env.RAMBLA_CLI;
+    } else {
+      process.env.RAMBLA_CLI = previousRamblaCli;
+    }
+  }
 });
 
 it("adopts a detached worker's terminals and keeps them usable", async () => {
