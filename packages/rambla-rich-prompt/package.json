@@ -1,0 +1,11 @@
+{
+  "name": "@rambla/gpui-rich-prompt",
+  "version": "0.1.0",
+  "private": true,
+  "main": "src/index.ts",
+  "codegenConfig": {
+    "name": "RamblaRichPromptSpec",
+    "type": "all",
+    "jsSrcsDir": "src"
+  }
+}

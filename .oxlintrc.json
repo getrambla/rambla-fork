@@ -1234,6 +1234,7 @@
         "rambla/no-connection-in-query-key": "error",
         "rambla/no-raw-pressable": "error",
         "rambla/no-raw-settings-row": "error",
+        "rambla/no-raw-settings-section": "error",
         "rambla/no-raw-text-input": "error",
         "rambla/no-raw-window-geometry": [
           "error",

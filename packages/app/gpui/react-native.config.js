@@ -17,11 +17,17 @@ module.exports = {
     "@rambla/gpui-code-editor": {
       root: path.resolve(__dirname, "../../rambla-code-editor"),
     },
+    "@rambla/gpui-rich-prompt": {
+      root: path.resolve(__dirname, "../../rambla-rich-prompt"),
+    },
     "@rambla/gpui-ghostty-terminal": {
       root: path.resolve(__dirname, "../../rambla-ghostty-terminal"),
     },
     "@rambla/gpui-masked-view": {
       root: path.resolve(__dirname, "masked-view"),
+    },
+    "@rambla/gpui-lucide-icon": {
+      root: path.resolve(__dirname, "lucide-icon"),
     },
     "react-native-enriched-markdown": {
       root: path.resolve(__dirname, "../../react-native-enriched-markdown"),
