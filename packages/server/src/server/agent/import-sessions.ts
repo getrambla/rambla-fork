@@ -1,3 +1,4 @@
+import { normalizeImportSessionQuery } from "@getrambla/plugin/internal/session-search";
 import type { z } from "zod";
 import type { Logger } from "pino";
 import type { ProviderSnapshotManager } from "./provider-snapshot-manager.js";
@@ -209,11 +210,6 @@ export async function listImportableProviderSessions(
     filteredAlreadyImportedCount,
     providerErrors: listing.providerErrors,
   };
-}
-
-function normalizeImportSessionQuery(query: string | undefined): string | null {
-  const normalized = query?.trim().toLowerCase();
-  return normalized ? normalized : null;
 }
 
 export async function importProviderSession(
