@@ -438,8 +438,22 @@ describe("keyboard-shortcuts", () => {
       action: "rambla.message-input.dictation-confirm",
     },
     {
+      name: "routes NumpadEnter to confirm dictation in the composer while dictation is active",
+      event: { key: "Enter", code: "NumpadEnter" },
+      context: { focusScope: "message-input" },
+      scopes: ["rambla.dictation"],
+      action: "rambla.message-input.dictation-confirm",
+    },
+    {
       name: "routes Enter to confirm dictation from other focus while dictation is active",
       event: { key: "Enter", code: "Enter" },
+      context: { focusScope: "other" },
+      scopes: ["rambla.dictation"],
+      action: "rambla.message-input.dictation-confirm",
+    },
+    {
+      name: "routes NumpadEnter to confirm dictation from other focus while dictation is active",
+      event: { key: "Enter", code: "NumpadEnter" },
       context: { focusScope: "other" },
       scopes: ["rambla.dictation"],
       action: "rambla.message-input.dictation-confirm",
